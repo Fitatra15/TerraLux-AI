@@ -346,11 +346,11 @@ export default function ParcelPortfolio() {
                         Resilience Score
                       </div>
                       <div className="text-sm font-semibold text-white">
-                        {score >= 80 ? 'Grade AAA Sovereign' : score >= 70 ? 'Grade AA Bankable' : 'Grade A Transition'}
+                        {score >= 80 ? 'Grade AAA Strong' : score >= 70 ? 'Grade AA Eligible' : 'Grade A Transition'}
                       </div>
                       <div className="text-[11px] text-emerald-400/80 font-mono flex items-center gap-1">
                         <Satellite className="w-3 h-3" />
-                        <span>ISRIC & NASA Verified</span>
+                        <span>ISRIC & NASA data referenced</span>
                       </div>
                     </div>
                   </div>

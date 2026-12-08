@@ -107,7 +107,7 @@ export default function AboutPage() {
         <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs font-mono text-slate-400">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>100% Sovereign Infrastructure • GDPR Art. 30 Compliant Registry</span>
+            <span>GDPR Art. 30 registry maintained • EU hosting target (verify actual deployment)</span>
           </div>
           <span className="text-emerald-400">Grand Duchy of Luxembourg & Madagascar</span>
         </div>

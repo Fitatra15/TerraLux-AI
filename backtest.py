@@ -9,7 +9,7 @@ import sys
 import json
 import logging
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Tuple
 from sqlalchemy.orm import Session
 
@@ -176,7 +176,7 @@ def run_backtesting(db: Session, engine_version: str = "rules-v2") -> Dict[str, 
     )
 
     # Sauvegarder le run dans la table backtest_runs
-    report_filename = f"reports/backtest_report_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.html"
+    report_filename = f"reports/backtest_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.html"
     os.makedirs("reports", exist_ok=True)
 
     run_record = BacktestRun(

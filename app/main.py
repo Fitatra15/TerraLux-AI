@@ -2,7 +2,7 @@ import os
 import uuid
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.responses import FileResponse
@@ -755,62 +755,71 @@ def get_alerts(db: Session = Depends(get_db)):
     alerts = db.query(Alert).order_by(Alert.created_at.desc()).all()
     if alerts:
         return alerts
-    
-    now = datetime.utcnow()
-    return [
-        AlertOut(
-            id="alt-1",
-            parcel_id="demo-diana",
-            type="Weather / Cyclone",
-            severity="warning",
-            text="Heavy rain vigilance alert: active tropical depression in the Mozambique Channel. Plan adequate drainage for low-lying fields.",
-            created_at=now,
-            read=False
-        ),
-        AlertOut(
-            id="alt-2",
-            parcel_id="demo-diana",
-            type="Crop Health / Downy Mildew",
-            severity="critical",
-            text="Relative humidity > 90% sustained over 48 hours. Very high risk of downy mildew onset. Inspect the undersides of leaves.",
-            created_at=now,
-            read=False
-        )
-    ]
+
+    # No synthetic alerts: an empty list tells the UI that no threshold has been tripped yet.
+    return []
 
 # -------------------------------------------------------------
 # 12. Institutional Dashboard Stats
 # -------------------------------------------------------------
 @router.get("/stats/overview", response_model=StatsOverviewResponse, tags=["Dashboard"])
 def get_stats_overview(db: Session = Depends(get_db)):
-    total_parcels = db.query(Parcel).count()
-    if total_parcels == 0:
-        total_parcels = 48
-    
+    """
+    Tableau de bord territorial. Les totaux (parcelles, surface, agriculteurs)
+    sont calculés depuis la base ; les caractéristiques de risque climatique par
+    pays sont des références stables. data_mode="demo" quand la base est vide.
+    """
+    parcels = db.query(Parcel).all()
+    total_parcels = len(parcels)
+    total_area_ha = round(sum(p.area_ha or 0.0 for p in parcels), 1)
+    active_farmers = db.query(User).count() or total_parcels
+
+    region_defaults = {
+        "MDG": dict(
+            region="Diana (Antsiranana, Nosy Be, Ambanja)",
+            country="Madagascar",
+            top_recommended_crop="Rainfed Rice / Cassava / Cocoa",
+            cyclone_risk="High (Active Cyclone Season)",
+            drought_risk="Moderate (October Low-flow)",
+        ),
+        "LUX": dict(
+            region="Luxembourg & Gutland",
+            country="Luxembourg",
+            top_recommended_crop="Winter Wheat / Rapeseed / Barley",
+            cyclone_risk="None",
+            drought_risk="High (Recurrent Dry Summer Periods)",
+        ),
+    }
+
+    regions: List[RegionStat] = []
+    for code, d in region_defaults.items():
+        subset = [p for p in parcels if p.country == code]
+        richness_values = []
+        for p in subset:
+            profiles = db.query(SoilProfile).filter(SoilProfile.parcel_id == p.id).all()
+            richness_values.extend(
+                s.richness_index for s in profiles if s.richness_index is not None
+            )
+        avg_richness = (
+            round(sum(richness_values) / len(richness_values), 1)
+            if richness_values else 0.0
+        )
+        regions.append(RegionStat(
+            region=d["region"],
+            country=d["country"],
+            parcels_count=len(subset),
+            avg_soil_richness=avg_richness,
+            top_recommended_crop=d["top_recommended_crop"],
+            cyclone_risk=d["cyclone_risk"],
+            drought_risk=d["drought_risk"],
+        ))
+
     return StatsOverviewResponse(
         total_parcels=total_parcels,
-        total_area_ha=142.5,
-        active_farmers=34,
-        regions=[
-            RegionStat(
-                region="Diana (Antsiranana, Nosy Be, Ambanja)",
-                country="Madagascar",
-                parcels_count=32,
-                avg_soil_richness=74.2,
-                top_recommended_crop="Rainfed Rice / Cassava / Cocoa",
-                cyclone_risk="High (Active Cyclone Season)",
-                drought_risk="Moderate (October Low-flow)"
-            ),
-            RegionStat(
-                region="Luxembourg & Gutland",
-                country="Luxembourg",
-                parcels_count=16,
-                avg_soil_richness=82.0,
-                top_recommended_crop="Winter Wheat / Rapeseed / Barley",
-                cyclone_risk="None",
-                drought_risk="High (Recurrent Dry Summer Periods)"
-            )
-        ]
+        total_area_ha=total_area_ha,
+        active_farmers=active_farmers,
+        regions=regions,
+        data_mode="live" if total_parcels > 0 else "demo",
     )
 
 # -------------------------------------------------------------
@@ -1010,19 +1019,18 @@ def download_passport_pdf(parcel_id: str, db: Session = Depends(get_db)):
         p = compute_resilience_passport(parcel_id, db)
     return FileResponse(p.pdf_path, media_type="application/pdf", filename=f"passport_{parcel_id[:8]}.pdf")
 
-@router.get("/passport/verify/{hash_code}", tags=["Innovation I1 - Passeport"])
 def verify_passport_public(hash_code: str, db: Session = Depends(get_db)):
-    """Point d'entrée public de vérification d'authenticité pour banques, investisseurs et auditeurs."""
+    """Point d'entrée public de vérification d'intégrité (SHA-256). Réservé au préfixe /api."""
     from app.models import ResiliencePassport
     p = db.query(ResiliencePassport).filter(ResiliencePassport.content_hash == hash_code).first()
     if not p:
-        raise HTTPException(status_code=404, detail="Passeport introuvable ou certificat falsifié.")
-    
+        raise HTTPException(status_code=404, detail="Passeport introuvable ou sceau invalide.")
+
     parcel = p.parcel
     grade = "AAA" if p.global_score >= 85 else ("AA" if p.global_score >= 70 else ("A" if p.global_score >= 55 else "B"))
     return {
         "verified": True,
-        "certification_status": "CERTIFIÉ CONFORME & AUDITABLE",
+        "certification_status": "VÉRIFIÉ — sceau d'intégrité interne (non certifié par une banque, une assurance ou un registre tiers)",
         "passport_id": p.id,
         "parcel_id": p.parcel_id,
         "parcel_name": parcel.name if parcel else "Inconnu",
@@ -1138,20 +1146,20 @@ def get_compliance_registre():
     """Registre formel des activités de traitement (Article 30 du RGPD)."""
     return {
         "responsable_traitement": {
-            "organisation": "TerraLux AI Consortium (Luxembourg & Madagascar)",
-            "contact": "dpo@terralux.lu",
-            "dpo_designation": "Certifié CNPD Luxembourg"
+            "organisation": "TerraLux AI (déploiement administré par le propriétaire du compte)",
+            "contact": "adresse e-mail de l'administrateur à renseigner dans la configuration de production",
+            "dpo_designation": "DPO à désigner si les seuils RGPD s'appliquent ; registre Art. 30 maintenu en interne"
         },
         "hebergement_souverain": {
-            "fournisseur": "Scaleway / Exoscale / OVHcloud (Datacenter Luxembourg / EU)",
-            "certification": "SecNumCloud / ISO 27001",
-            "transfert_hors_ue": "Aucun (Zéro transfert US Cloud Act)"
+            "fournisseur": "cible UE : Scaleway / Exoscale / OVHcloud ; fournisseur effectif à vérifier selon le déploiement",
+            "certification": "objectif SecNumCloud / ISO 27001 (non certifié à ce jour)",
+            "transfert_hors_ue": "à vérifier selon le fournisseur effectif ; les appels LLM externes (Groq/OpenAI) sont désactivés par défaut"
         },
         "activites_de_traitement": [
             {
                 "id": "ACT-01",
                 "nom": "Recommandation agronomique et Passeport de Résilience",
-                "finalite": "Calcul des cultures optimales et certification de résilience bancable",
+                "finalite": "Calcul des cultures adaptées et estimation interne de résilience (non certifiée par une banque, assureur ou tiers)",
                 "categories_donnees": ["Coordonnées GPS des parcelles", "Caractéristiques du sol (pH, azote, SOC)", "Historique cultural"],
                 "duree_conservation": "Durée d'exploitation de la parcelle + 3 ans",
                 "mesures_securite": "Chiffrement AES-256 au repos, TLS 1.3 en transit, hash SHA-256"
@@ -1170,7 +1178,7 @@ def get_compliance_registre():
                 "finalite": "Conseil agronomique interactif factuel",
                 "categories_donnees": ["Historique des requêtes conversationnelles", "Identifiant de session"],
                 "duree_conservation": "90 jours d'inactivité de session",
-                "mesures_securite": "Inférence locale souveraine (aucun appel OpenAI/Anthropic/US Cloud), audit SHA-256"
+                "mesures_securite": "Par défaut : moteur à règles interne ; appel LLM externe uniquement si une clé est configurée (voir GET /system/llm-status) ; journal SHA-256"
             },
             {
                 "id": "ACT-04",
@@ -1211,7 +1219,11 @@ def get_llm_audit_logs(
             "model_name": log.model_name,
             "latency_ms": log.latency_ms,
             "created_at": log.created_at.isoformat() if log.created_at else None,
-            "sovereignty_status": "LOCAL_EU_NO_THIRD_PARTY_TRANSFER"
+            "sovereignty_status": (
+                "RULE_BASED_LOCAL"
+                if (not log.model_name or str(log.model_name).lower().startswith("rule"))
+                else f"EXTERNAL_MODEL_USED:{log.model_name}"
+            )
         }
         for log in logs
     ]
@@ -1230,9 +1242,17 @@ def get_locations(country: Optional[str] = None, db: Session = Depends(get_db)):
         data["total"] = len(data["locations"])
     return data
 
-# Include router both at root / and with /api prefix
+# Include router at root (compatibility for tests / legacy calls) and with /api prefix
 app.include_router(router)
 app.include_router(router, prefix="/api")
+
+# Public verification API under /api only, so the SPA owns /passport/verify/:hash in the browser
+app.add_api_route(
+    "/api/passport/verify/{hash_code}",
+    verify_passport_public,
+    methods=["GET"],
+    tags=["Innovation I1 - Passeport"],
+)
 
 # -------------------------------------------------------------
 # 14. Serve Frontend SPA (Production fallback)

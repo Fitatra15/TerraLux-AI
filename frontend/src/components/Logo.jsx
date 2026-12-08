@@ -104,7 +104,7 @@ export default function Logo({
             </span>
           </div>
           <span className="text-[10px] font-mono tracking-wider text-slate-400 mt-0.5">
-            AgriTech Sovereign
+            AgriTech Decision
           </span>
         </div>
       )}

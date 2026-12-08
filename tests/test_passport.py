@@ -2,9 +2,9 @@
 Tests de validation de l'Innovation I1 : Passeport de Résilience (tests/test_passport.py).
 Vérifie :
 1. Calcul des 4 piliers de résilience et formule de score global
-2. Attribution des grades bancables (AAA, AA, A, B)
-3. Génération physique du PDF certifié, QR Code et empreinte SHA-256
-4. Endpoint public de vérification d'authenticité /passport/verify/{hash}
+2. Attribution des grades internes (AAA, AA, A, B)
+3. Génération physique du PDF, QR Code et empreinte SHA-256
+4. Endpoint public de vérification d'intégrité GET /api/passport/verify/{hash}
 5. Rejet immédiat de faux certificats (404 Not Found)
 """
 import os
@@ -95,18 +95,18 @@ def test_passport_api_endpoints_and_verification():
         assert resp_pdf.status_code == 200
         assert resp_pdf.headers.get("content-type") == "application/pdf"
 
-        # 3. Vérification publique d'authenticité bancaire
-        resp_verify = client.get(f"/passport/verify/{hash_code}")
+        # 3. Vérification publique du sceau d'intégrité (API sous /api)
+        resp_verify = client.get(f"/api/passport/verify/{hash_code}")
         assert resp_verify.status_code == 200
         v_data = resp_verify.json()
         assert v_data["verified"] is True
-        assert v_data["certification_status"] == "CERTIFIÉ CONFORME & AUDITABLE"
+        assert v_data["certification_status"].startswith("VÉRIFIÉ")
         assert v_data["parcel_id"] == parcel_id
         assert v_data["cryptographic_hash"] == hash_code
 
         # 4. Rejet d'un faux hash ou certificat altéré
         fake_hash = "0" * 64
-        resp_fake = client.get(f"/passport/verify/{fake_hash}")
+        resp_fake = client.get(f"/api/passport/verify/{fake_hash}")
         assert resp_fake.status_code == 404, "Un hash inexistant doit être rejeté avec code 404."
     finally:
         db.close()

@@ -20,7 +20,18 @@ client = TestClient(app)
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_db():
+    """Initialize schema and load the reference datasets required by the
+    backtest protocol: ECOCROP plants, demo parcels/soils and the certified
+    ground-truth set. Kept idempotent so module re-runs stay green."""
     init_db()
+    from db_seed import seed_database
+    from backtest import seed_ground_truth
+    seed_database()
+    db = SessionLocal()
+    try:
+        seed_ground_truth(db, force_reseed=True)
+    finally:
+        db.close()
 
 def test_ground_truth_dataset_balance():
     """Vérifie la parité et la cohérence géographique du jeu de données terrain."""

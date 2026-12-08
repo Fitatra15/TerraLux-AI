@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Text, Numeric, Float, Integer, Boolean,
     DateTime, Date, ForeignKey, JSON
@@ -7,6 +7,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 from app.db import Base
 from app.config import settings
+
+def _utcnow_naive():
+    """Naive UTC timestamp consistent with SQLite DateTime columns (replaces deprecated datetime.utcnow)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 def generate_uuid():
     return str(uuid.uuid4())
@@ -25,7 +29,7 @@ class User(Base):
     password_hash = Column(Text, nullable=False)
     role = Column(String(50), nullable=False, default="farmer") # 'farmer', 'government', 'ngo'
     language = Column(String(10), default="fr")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
     parcels = relationship("Parcel", back_populates="user", cascade="all, delete-orphan")
 
@@ -45,7 +49,7 @@ class Parcel(Base):
     area_ha = Column(Numeric(10, 2), nullable=True, default=1.0)
     elevation_m = Column(Float, nullable=True, default=250.0) # Altitude en mètres
     slope_pct = Column(Float, nullable=True, default=2.0) # Pente du terrain en %
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
     user = relationship("User", back_populates="parcels")
     photos = relationship("ParcelPhoto", back_populates="parcel", cascade="all, delete-orphan")
@@ -65,7 +69,7 @@ class ParcelPhoto(Base):
     id = IdColumn()
     parcel_id = Column(String(36), ForeignKey("parcels.id"), nullable=False)
     path = Column(Text, nullable=False)
-    taken_at = Column(DateTime, default=datetime.utcnow)
+    taken_at = Column(DateTime, default=_utcnow_naive)
     size_bytes = Column(Integer, nullable=True)
     consent_given = Column(Boolean, default=False) # RGPD
     delete_after = Column(DateTime, nullable=True) # Rétention 24 mois
@@ -181,7 +185,7 @@ class Recommendation(Base):
     plant_id = Column(String(36), ForeignKey("plants.id"), nullable=False)
     score = Column(Float, nullable=False)
     reasons = Column(JSON, nullable=False) # {positive:[], negative:[], rotation:str}
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
     engine_version = Column(String(50), default="rules-v2")
 
     parcel = relationship("Parcel", back_populates="recommendations")
@@ -208,7 +212,7 @@ class DiseaseRisk(Base):
     disease_id = Column(String(36), ForeignKey("diseases.id"), nullable=False)
     risk_level = Column(String(50), nullable=False) # low, medium, high
     confidence = Column(Float, default=0.85)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
     parcel = relationship("Parcel", back_populates="disease_risks")
     disease = relationship("Disease")
@@ -222,7 +226,7 @@ class Alert(Base):
     type = Column(String(100), nullable=False) # weather, disease, soil
     severity = Column(String(50), nullable=False) # warning, info, critical
     text = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
     read = Column(Boolean, default=False)
 
     parcel = relationship("Parcel", back_populates="alerts")
@@ -266,7 +270,7 @@ class BacktestRun(Base):
     __tablename__ = "backtest_runs"
 
     id = IdColumn()
-    run_at = Column(DateTime, default=datetime.utcnow)
+    run_at = Column(DateTime, default=_utcnow_naive)
     engine_version = Column(String(50), default="rules-v2")
     n_parcels = Column(Integer, nullable=False)
     top1_accuracy = Column(Float, nullable=False)
@@ -283,7 +287,7 @@ class ChatSession(Base):
     id = IdColumn()
     user_id = Column(String(36), ForeignKey("users.id"), nullable=True)
     parcel_id = Column(String(36), ForeignKey("parcels.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
     messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
 
@@ -297,7 +301,7 @@ class ChatMessage(Base):
     role = Column(String(20), nullable=False) # 'user', 'assistant', 'tool'
     content = Column(Text, nullable=False)
     tool_calls = Column(JSON, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
     session = relationship("ChatSession", back_populates="messages")
     feedbacks = relationship("ChatFeedback", back_populates="message", cascade="all, delete-orphan")
@@ -311,7 +315,7 @@ class ChatFeedback(Base):
     message_id = Column(String(36), ForeignKey("chat_messages.id"), nullable=False)
     rating = Column(Integer, nullable=False) # 1 (up) or -1 (down)
     comment = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
     message = relationship("ChatMessage", back_populates="feedbacks")
 
@@ -327,16 +331,16 @@ class LLMAudit(Base):
     response_hash = Column(String(64), nullable=False)
     model_name = Column(String(100), default="qwen2.5:7b-local")
     latency_ms = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
 
 class ResiliencePassport(Base):
-    """Innovation I1 : Passeport de Résilience certifié bancable (Prompt 9)."""
+    """Innovation I1 : Passeport de Résilience (estimation interne, Prompt 9)."""
     __tablename__ = "resilience_passports"
 
     id = IdColumn()
     parcel_id = Column(String(36), ForeignKey("parcels.id"), nullable=False)
-    issued_at = Column(DateTime, default=datetime.utcnow)
+    issued_at = Column(DateTime, default=_utcnow_naive)
     valid_until = Column(DateTime, nullable=False)
     richness_index = Column(Float, nullable=False)
     climate_resilience_score = Column(Float, nullable=False)
@@ -363,7 +367,7 @@ class RuptureZone(Base):
     stress_type = Column(String(50), nullable=False) # drought, cyclone, flood
     vulnerability_score = Column(Float, nullable=False)
     propagation_risk = Column(JSON, nullable=True)
-    computed_at = Column(DateTime, default=datetime.utcnow)
+    computed_at = Column(DateTime, default=_utcnow_naive)
 
 
 class FederatedRound(Base):
@@ -377,7 +381,7 @@ class FederatedRound(Base):
     n_samples = Column(Integer, nullable=False)
     metrics = Column(JSON, nullable=False)
     gradient_hash = Column(String(64), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow_naive)
 
 
 # =====================================================================

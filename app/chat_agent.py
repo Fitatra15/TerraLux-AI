@@ -1105,12 +1105,15 @@ def log_audit_trail(session_id: str, message: str, response_text: str, tool_call
     try:
         prompt_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()
         response_hash = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
+        external_configured = bool(
+            GROQ_API_KEY or os.getenv("OVH_AI_TOKEN") or os.getenv("OPENAI_API_KEY")
+        )
         audit = LLMAudit(
             session_id=session_id,
             prompt_hash=prompt_hash,
             tools_called=[tc["tool"] for tc in tool_calls] if tool_calls else [],
             response_hash=response_hash,
-            model_name=ACTIVE_MODEL,
+            model_name=ACTIVE_MODEL if external_configured else "rule-engine-local",
             latency_ms=25
         )
         db.add(audit)

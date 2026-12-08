@@ -1,8 +1,8 @@
 # ==============================================================================
-# TerraLux AI — Déploiement Souverain Européen (docker-compose.eu.yml)
-# Infrastructure 100% conforme RGPD, hébergée sur cloud souverain européen
+# TerraLux AI — Cible de déploiement européen (docker-compose.eu.yml)
+# Architecture conforme RGPD ciblée sur un cloud européen
 # (Scaleway Paris/Amsterdam, OVHcloud Gravelines, Exoscale Bissen Luxembourg)
-# Immunité totale au Cloud Act américain — Souveraineté by Design
+# Objectif de maîtrise des transferts — à vérifier fournisseur par fournisseur
 # ==============================================================================
 
 version: "3.8"
@@ -46,7 +46,7 @@ services:
     networks:
       - terralux-sovereign-net
 
-  # Moteur d'inférence LLM local souverain (Zéro OpenAI, Zéro Cloud Act)
+  # Option locale : moteur LLM Ollama (aucun appel externe) ; la clé d'un fournisseur externe reste désactivée par défaut
   llm:
     image: ollama/ollama:latest
     container_name: terralux-eu-llm

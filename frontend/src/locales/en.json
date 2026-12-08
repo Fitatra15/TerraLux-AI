@@ -12,8 +12,8 @@
   },
   "brand": {
     "tagline": "Sovereign Agronomic Decision Infrastructure",
-    "tier": "Sovereign Tier 1",
-    "eu_status": "EU Sovereignty • Cloud Act Immunity"
+    "tier": "Tier 1 Data Architecture",
+    "eu_status": "EU hosting target • sovereign data design"
   },
   "actions": {
     "add_parcel": "Add a Parcel",
@@ -100,8 +100,8 @@
     "notif_cyclone": "Early Cyclone Warnings (IBTrACS)",
     "notif_drought": "Drought & Water Stress Alerts (NASA POWER)",
     "sovereignty_section": "Data Sovereignty & GDPR",
-    "sovereignty_badge": "100% GDPR Art. 30 Compliant",
-    "sovereignty_desc": "All AI inferences are performed strictly on sovereign servers hosted in the EU without third-party data transfer."
+    "sovereignty_badge": "GDPR Art. 30 registry maintained",
+    "sovereignty_desc": "Inference runs on the configured backend; EU hosting and third-party transfer controls are deployment targets to verify before making compliance claims."
   },
   "about": {
     "title": "About TerraLux AI",

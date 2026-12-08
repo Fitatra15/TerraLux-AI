@@ -60,7 +60,7 @@ export default function Topbar({ onOpenSidebar }) {
         {/* Sovereign Status */}
         <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-mono text-emerald-300">
           <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-glow-mint animate-pulse" />
-          <span>EU Sovereign Active</span>
+          <span>EU hosting target</span>
         </div>
       </div>
     </header>

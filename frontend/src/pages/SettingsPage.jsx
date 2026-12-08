@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { 
-  Settings, Moon, Bell, ShieldCheck, 
-  User, CheckCircle2, Lock, CloudRain, Wind 
+import {
+  Settings, Moon, Bell, ShieldCheck,
+  User, CheckCircle2, Lock, CloudRain, Wind, Cpu
 } from 'lucide-react';
+import { apiClient } from '../api/client';
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -12,6 +13,13 @@ export default function SettingsPage() {
   const [cycloneAlerts, setCycloneAlerts] = useState(true);
   const [droughtAlerts, setDroughtAlerts] = useState(true);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [llm, setLlm] = useState(null);
+
+  useEffect(() => {
+    apiClient.get('/system/llm-status')
+      .then((res) => setLlm(res.data))
+      .catch(() => setLlm(null));
+  }, []);
 
   const handleSave = () => {
     setSavedNotice(true);
@@ -99,6 +107,46 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {/* 2b. Assistant engine status */}
+          <div className="p-6 sm:p-8 rounded-3xl glass-card space-y-4 border border-white/10">
+            <div className="flex items-center gap-3">
+              <Cpu className="w-5 h-5 text-emerald-400" />
+              <div>
+                <h2 className="text-lg font-serif font-bold text-white">Agronomic Assistant Engine</h2>
+                <p className="text-xs text-slate-400 font-mono">Live provider configuration reported by the backend</p>
+              </div>
+            </div>
+            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+              <div className="flex items-center justify-between text-xs font-mono">
+                <span className="text-slate-300">Active provider</span>
+                <span className="text-emerald-300 font-bold">{llm?.active_provider || 'checking…'}</span>
+              </div>
+              <div className="text-[11px] text-slate-400 leading-relaxed">
+                {llm?.mode || 'Connecting to system status…'}
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                {[
+                  ['Groq', llm?.providers?.groq?.configured],
+                  ['OpenAI', llm?.providers?.openai?.configured],
+                  ['Ollama', llm?.providers?.ollama?.configured],
+                ].map(([name, configured]) => (
+                  <div key={name} className="p-2 rounded-xl bg-white/5 border border-white/10 text-center">
+                    <div className="text-[10px] font-mono text-slate-400">{name}</div>
+                    <div className={`text-[11px] font-bold mt-0.5 ${configured ? 'text-emerald-300' : 'text-slate-500'}`}>
+                      {configured ? 'Configured' : 'Not set'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {!llm?.providers?.groq?.configured && !llm?.providers?.openai?.configured && !llm?.providers?.ollama?.configured && (
+                <p className="text-[11px] text-amber-300/90">
+                  No external LLM key configured: the assistant currently uses the deterministic agronomic rule engine.
+                  Add GROQ_API_KEY to enable natural-language answers.
+                </p>
+              )}
+            </div>
+          </div>
+
           {/* 3. Sovereign Security & Audits */}
           <div className="p-6 sm:p-8 rounded-3xl glass-card space-y-4 border border-white/10">
             <div className="flex items-center gap-3">
@@ -115,8 +163,9 @@ export default function SettingsPage() {
                 <div className="text-xs font-mono text-emerald-300 font-bold">SHA-256 Merkle Certified</div>
               </div>
               <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
-                <span className="text-[10px] font-mono text-slate-400 uppercase">Data Sovereignty</span>
-                <div className="text-xs font-mono text-cyan-300 font-bold">EU Sovereign Host (OVHcloud)</div>
+                <span className="text-[10px] font-mono text-slate-400 uppercase">Data Sovereignty Target</span>
+                <div className="text-xs font-mono text-cyan-300 font-bold">Configurable EU host (OVHcloud / Scaleway / Exoscale)</div>
+                <p className="text-[10px] text-slate-500">Actual host follows the deployment environment; verify before any compliance claim.</p>
               </div>
             </div>
           </div>

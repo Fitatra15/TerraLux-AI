@@ -113,7 +113,7 @@ export default function ReforestationPlanScreen() {
             </Link>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
               <Trees className="w-3.5 h-3.5" />
-              <span>100% Dynamic Agroforestry & Carbon Engine (Tavily + SoilGrids)</span>
+              <span>Dynamic agroforestry planning (Tavily optional + SoilGrids)</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-serif text-white tracking-tight">
               Ecological Restoration & Canopy Plan
@@ -343,10 +343,10 @@ export default function ReforestationPlanScreen() {
               <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/20 text-xs text-emerald-200/90 space-y-1">
                 <div className="font-bold font-mono flex items-center gap-1.5 text-emerald-300">
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Certified Carbon Asset (Luxembourg Future Fund)</span>
+                  <span>Carbon monitoring estimate (not a certified offset)</span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-normal">
-                  Every parcel replanted under this verified dynamic strategy generates sovereign carbon credits certified in compliance with GDPR Art. 30 and acceptable for banking guarantees.
+                  This strategy proposes planting-suitability and biomass estimates. Real carbon credits require a recognized standard (e.g. VCS, Plan Vivo, REDD+) and an external audit; the module does not issue credits or banking guarantees.
                 </p>
               </div>
 

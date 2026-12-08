@@ -12,8 +12,8 @@
   },
   "brand": {
     "tagline": "Infrastructure de Décision Agronomique Souveraine",
-    "tier": "Souverain Tier 1",
-    "eu_status": "Souveraineté UE • Immunité Cloud Act"
+    "tier": "Architecture Tier 1",
+    "eu_status": "Cible d'hébergement UE • conception souveraine des données"
   },
   "actions": {
     "add_parcel": "Ajouter une Parcelle",
@@ -100,8 +100,8 @@
     "notif_cyclone": "Alertes cycloniques précoces (IBTrACS)",
     "notif_drought": "Alertes sécheresse et stress hydrique (NASA POWER)",
     "sovereignty_section": "Souveraineté des données & RGPD",
-    "sovereignty_badge": "100% Conforme RGPD Art. 30",
-    "sovereignty_desc": "Toutes les inférences IA sont exécutées localement sur des serveurs hébergés en Union Européenne sans transfert tiers."
+    "sovereignty_badge": "Registre RGPD Art. 30 tenu",
+    "sovereignty_desc": "Les inférences tournent sur le backend configuré ; l'hébergement UE et le contrôle des transferts tiers sont des objectifs de déploiement à vérifier avant toute affirmation de conformité."
   },
   "about": {
     "title": "À Propos de TerraLux AI",

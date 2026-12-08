@@ -91,8 +91,13 @@ export default function Dashboard() {
             </span>
             <span className="text-[11px] font-mono bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full flex items-center gap-1">
               <Sparkles className="w-3 h-3 text-emerald-600" />
-              <span>Live Tavily Fused</span>
+              <span>{(dynamicSummary?.sources && dynamicSummary.sources.length > 0) ? 'Live web fused' : 'Rule-based synthesis'}</span>
             </span>
+            {(stats?.data_mode || dynamicSummary?.data_mode) === 'demo' && (
+              <span className="text-[11px] font-mono bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                Reference demo dataset
+              </span>
+            )}
           </div>
           <h1 className="text-2xl font-black text-forest mt-1 tracking-tight">
             Institutional & Territorial Dashboard
@@ -146,7 +151,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm">
           <span className="text-xs text-gray-500 font-semibold block">Digitized Parcels</span>
           <div className="text-3xl font-black text-forest font-mono mt-1">
-            {dynamicSummary?.total_parcels || stats?.total_parcels || 48}
+            {dynamicSummary?.total_parcels ?? stats?.total_parcels ?? '—'}
           </div>
           <span className="text-[11px] text-emerald-600 font-medium">GPS & Cadastre Verified</span>
         </div>
@@ -154,7 +159,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm">
           <span className="text-xs text-gray-500 font-semibold block">Tracked Acreage</span>
           <div className="text-3xl font-black text-forest font-mono mt-1">
-            {dynamicSummary?.total_area_ha || stats?.total_area_ha || 142.5} <span className="text-base text-gray-400">ha</span>
+            {dynamicSummary?.total_area_ha ?? stats?.total_area_ha ?? '—'} <span className="text-base text-gray-400">ha</span>
           </div>
           <span className="text-[11px] text-gray-400">Cereals, tubers, agroforestry</span>
         </div>
@@ -162,7 +167,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm">
           <span className="text-xs text-gray-500 font-semibold block">Connected Farmers</span>
           <div className="text-3xl font-black text-forest font-mono mt-1">
-            {dynamicSummary?.active_farmers || stats?.active_farmers || 34}
+            {dynamicSummary?.active_farmers ?? stats?.active_farmers ?? '—'}
           </div>
           <span className="text-[11px] text-accent font-medium">Diana & Luxembourg</span>
         </div>
@@ -170,9 +175,12 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm">
           <span className="text-xs text-gray-500 font-semibold block">Average Soil Health</span>
           <div className="text-3xl font-black text-forest font-mono mt-1">
-            {dynamicSummary?.average_soil_health || 78.4} <span className="text-base text-gray-400">/100</span>
+            {dynamicSummary?.average_soil_health ??
+              (Array.isArray(stats?.regions) && stats.regions.length
+                ? Math.round(stats.regions.reduce((a, r) => a + (r.avg_soil_richness || 0), 0) / stats.regions.length * 10) / 10
+                : '—')} <span className="text-base text-gray-400">/100</span>
           </div>
-          <span className="text-[11px] text-forest font-medium">Bankable Resilience Grade</span>
+          <span className="text-[11px] text-forest font-medium">Average soil richness index</span>
         </div>
       </div>
 

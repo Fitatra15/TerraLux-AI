@@ -76,9 +76,15 @@ def test_article_30_processing_registry():
     assert "activites_de_traitement" in reg
     assert len(reg["activites_de_traitement"]) >= 4
 
-    # Vérification des garanties de souveraineté anti-Cloud Act
+    # Vérification de la description honnête de l'hébergement :
+    # le registre doit exister et ne pas affirmer une immunité non auditée.
     heberg = reg["hebergement_souverain"]
-    assert "Zéro transfert US Cloud Act" in heberg["transfert_hors_ue"]
+    assert heberg["transfert_hors_ue"], "Le champ de transfert hors UE doit être décrit."
+    assert "vérifier" in heberg["transfert_hors_ue"].lower() or "désactivés par défaut" in heberg["transfert_hors_ue"]
+
+    # Le passeport est une estimation interne, non une certification bancaire externe
+    act1 = next(a for a in reg["activites_de_traitement"] if a["id"] == "ACT-01")
+    assert "non certifiée" in act1["finalite"]
 
     # Vérification des droits des personnes
     assert "droits_personnes" in reg
@@ -101,7 +107,8 @@ def test_llm_inference_audit_trail():
     assert len(last_log["prompt_hash"]) == 64, "Le hash du prompt doit être une empreinte SHA-256 de 64 caractères."
     assert "response_hash" in last_log
     assert len(last_log["response_hash"]) == 64, "Le hash de la réponse doit être une empreinte SHA-256 de 64 caractères."
-    assert last_log["sovereignty_status"] == "LOCAL_EU_NO_THIRD_PARTY_TRANSFER"
+    assert last_log["sovereignty_status"].startswith("RULE_BASED_LOCAL") or last_log["sovereignty_status"].startswith("EXTERNAL_MODEL_USED")
+    assert "model_name" in last_log
 
 def test_sovereign_docker_compose_file():
     """Vérifie l'existence et la validité du fichier de déploiement souverain européen."""
