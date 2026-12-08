@@ -65,6 +65,11 @@ class ParcelOut(BaseModel):
 class ParcelPhotoOut(BaseModel):
     photo_id: str
     url: str
+    photo_type: Optional[str] = "leaf"
+    caption: Optional[str] = None
+    taken_at: Optional[datetime] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 # --- Recommendations ---
 class RecommendationReason(BaseModel):
@@ -150,6 +155,9 @@ class DiseaseRiskOut(BaseModel):
     disease: str
     risk_level: str # low, medium, high
     confidence: float
+    reason: Optional[str] = None
+    source: Optional[str] = None
+    observed: Optional[Dict[str, Any]] = None
 
 # --- Diagnosis (Leaf & Multimodal Context Fusion) ---
 class DiagnosisResponse(BaseModel):
@@ -246,6 +254,8 @@ class StatsOverviewResponse(BaseModel):
     total_area_ha: float
     active_farmers: int
     regions: List[RegionStat]
+    # "live" = computed from the database; "demo" = fallback reference values while empty
+    data_mode: Optional[str] = "demo"
 
 # --- Reforestation ---
 class ReforestationZoneOut(BaseModel):

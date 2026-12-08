@@ -12,8 +12,8 @@
   },
   "brand": {
     "tagline": "Fitaovana Fanapahan-kevitra Agronomika Manam-pahefana",
-    "tier": "Tier 1 Manam-pahefana",
-    "eu_status": "Fiarovana Eoropeana • Tsy azo alaina an-keriny"
+    "tier": "Aritektioba Kilasy 1",
+    "eu_status": "Fikarakarana Eoropeana • fiarovana angona"
   },
   "actions": {
     "add_parcel": "Manampy Tanimboly",
@@ -100,8 +100,8 @@
     "notif_cyclone": "Fampitandremana aloha amin'ny rivodoza (IBTrACS)",
     "notif_drought": "Fampitandremana amin'ny hain-tany (NASA POWER)",
     "sovereignty_section": "Fiarovana ny Angona",
-    "sovereignty_badge": "100% Manara-dalàna RGPD",
-    "sovereignty_desc": "Ny fikajiana rehetra dia tanterahina amin'ny lohamilina azo antoka tsy misy fizarana amin'ny any ivelany."
+    "sovereignty_badge": "Rejisitra RGPD Art. 30 voatazona",
+    "sovereignty_desc": "Mihodina amin'ny backend voafefy ny fikajiana; ny fampiantranoana Eoropeana sy ny fanaraha-maso ny fifindrana angona no tanjona, hamarinina aloha alohan'ny filazana fanarahan-dalàna."
   },
   "about": {
     "title": "Momba ny TerraLux AI",

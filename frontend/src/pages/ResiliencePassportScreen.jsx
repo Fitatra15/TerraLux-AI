@@ -112,7 +112,7 @@ export default function ResiliencePassportScreen() {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Innovation I1 • Certified Financial Asset & Resilience Passport Eligible</span>
+                <span>Internal Resilience Passport • Eligible for third-party review</span>
               </div>
               <h1 className="text-3xl sm:text-5xl font-serif text-white tracking-tight">
                 Certified Resilience Passport
@@ -198,7 +198,7 @@ export default function ResiliencePassportScreen() {
                   {/* Generated QR Code representation */}
                   <div className="w-24 h-24 rounded-2xl bg-white p-2 flex items-center justify-center shadow-xl shrink-0">
                     <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://terralux-ai.onrender.com/passport/verify/${hash}`}
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`${window.location.origin}/passport/verify/${hash}`)}`}
                       alt="Verification QR Code"
                       className="w-full h-full object-contain"
                     />
@@ -207,7 +207,7 @@ export default function ResiliencePassportScreen() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-300">
                       <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Cryptographically Certified</span>
+                      <span>SHA-256 integrity seal (self-issued)</span>
                     </div>
                     <p className="text-xs text-slate-300 font-light">
                       Scan to verify mathematical integrity on the GDPR Article 30 audit ledger.

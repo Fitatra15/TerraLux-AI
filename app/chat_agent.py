@@ -39,26 +39,38 @@ from app.realtime_weather import (
 logger = logging.getLogger("terralux.chat_agent")
 
 # =============================================================================
-# 1. INITIALISATION DU LLM SOUVERAIN (OVHcloud AI Endpoints / Qwen 2.5)
+# 1. INITIALISATION DU LLM — Groq prioritaire, sinon moteur de règles local
+# Aucun client externe n'est construit sans clé : le repli agronomique reste seul actif.
 # =============================================================================
 OVH_BASE_URL = os.getenv("OVH_AI_BASE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1")
-OVH_API_KEY = os.getenv("OVH_AI_TOKEN", os.getenv("OPENAI_API_KEY", "not-needed"))
+OVH_API_KEY = os.getenv("OVH_AI_TOKEN")
 MODEL_NAME = os.getenv("LLM_MODEL", "Qwen2.5-72B-Instruct")
 
-# Si une clé Groq est fournie, Groq est prioritaire pour la vitesse
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+
+openai_client = None
+ACTIVE_MODEL = "rule-engine-local"
+EXTERNAL_LLM_AVAILABLE = False
+
 if GROQ_API_KEY:
     openai_client = OpenAI(
         base_url="https://api.groq.com/openai/v1",
         api_key=GROQ_API_KEY
     )
-    ACTIVE_MODEL = "llama-3.3-70b-versatile"
-else:
+    ACTIVE_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+    EXTERNAL_LLM_AVAILABLE = True
+elif OPENAI_API_KEY:
     openai_client = OpenAI(
-        base_url=OVH_BASE_URL,
-        api_key=OVH_API_KEY
+        base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        api_key=OPENAI_API_KEY
     )
+    ACTIVE_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
+    EXTERNAL_LLM_AVAILABLE = True
+elif OVH_API_KEY:
+    openai_client = OpenAI(base_url=OVH_BASE_URL, api_key=OVH_API_KEY)
     ACTIVE_MODEL = MODEL_NAME
+    EXTERNAL_LLM_AVAILABLE = True
 
 # =============================================================================
 # CHARGEMENT DU RÉFÉRENTIEL KNOWLEDGE BASE (500 QUESTIONS / RAG SOUVERAIN)
@@ -1110,7 +1122,7 @@ def log_audit_trail(session_id: str, message: str, response_text: str, tool_call
             prompt_hash=prompt_hash,
             tools_called=[tc["tool"] for tc in tool_calls] if tool_calls else [],
             response_hash=response_hash,
-            model_name=ACTIVE_MODEL,
+            model_name=ACTIVE_MODEL if EXTERNAL_LLM_AVAILABLE else "rule-engine-local",
             latency_ms=25
         )
         db.add(audit)
@@ -1263,6 +1275,35 @@ def run_chat_agent(
         }
 
     # =========================================================================
+    # GUARDRAIL 2B : SUJETS HORS PÉRIMÈTRE AGRONOMIQUE
+    # =========================================================================
+    offtopic_triggers = [
+        "football", "basketball", "basket", "rugby", "tennis", "sport",
+        "politique", "election", "élection", "gouvernement", "président",
+        "musique", "chanson", "concert", "cinéma", "film", "série télé",
+        "blague", "recette de cuisine", "bitcoin", "crypto-monnaie", "poker",
+        "voyage touristique", "hôtel", "restaurant"
+    ]
+    if any(k in msg_lower for k in offtopic_triggers):
+        response_text = (
+            "TerraLux AI est un assistant spécialisé en agronomie : sols, cultures, climat et météo agricole, "
+            "maladies des plantes, recommandations et rendements indicatifs. Posez votre question sur une parcelle "
+            "(par exemple : « Quel cultivar pour ce sol ? », « Risque de mildiou cette semaine ? », « Quelle pluie attendre ? »)."
+        )
+        user_msg = ChatMessage(session_id=session.id, role="user", content=message)
+        asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=[])
+        db.add(user_msg)
+        db.add(asst_msg)
+        db.commit()
+        log_audit_trail(session.id, message, response_text, [], db)
+        return {
+            "session_id": session.id,
+            "message_id": asst_msg.id,
+            "response": response_text,
+            "tool_calls": []
+        }
+
+    # =========================================================================
     # GUARDRAIL 3 : PROMESSE ABSOLUE DE RENDEMENT
     # =========================================================================
     yield_triggers = ["combien de tonnes", "combien de quintaux", "garantir le rendement", "rendement exact"]
@@ -1377,10 +1418,10 @@ def run_chat_agent(
 
         llm_success = False
 
-        # 1. Tentative d'appel au LLM avec Function Calling
-        # (En direct avec Qwen 2.5 sur OVHcloud ; bypass en test unitaire pour éviter rate-limits 429)
+        # 1. Tentative d'appel au LLM externe (Groq/OpenAI/OVH) uniquement si une clé est configurée
+        # (bypass en test unitaire pour éviter tout appel réseau)
         is_testing = os.getenv("PYTEST_CURRENT_TEST") is not None
-        if not is_testing:
+        if not is_testing and EXTERNAL_LLM_AVAILABLE and openai_client:
             try:
                 chat_completion = openai_client.chat.completions.create(
                     model=ACTIVE_MODEL,

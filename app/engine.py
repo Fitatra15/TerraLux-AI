@@ -6,7 +6,7 @@ Système expert agronomique :
 3. Génération explicite de justifications scientifiques avec valeurs numériques et plages de référence
 4. Top 3 des cultures recommandées persisté dans la table recommendations
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from app.models import (
@@ -247,7 +247,7 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
     ph = soil_profile.ph if soil_profile and soil_profile.ph else default_ph
     clay = soil_profile.clay if soil_profile and soil_profile.clay else default_clay
 
-    current_year = datetime.utcnow().year
+    current_year = datetime.now(timezone.utc).year
 
     scored_crops = []
 

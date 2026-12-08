@@ -2,9 +2,9 @@ import os
 import uuid
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Query
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -99,9 +99,13 @@ def llm_status():
             return "***"
         return f"{k[:4]}...{k[-4:]}"
 
+    from app.chat_agent import ACTIVE_MODEL, EXTERNAL_LLM_AVAILABLE
+
     return {
         "status": "ok",
         "active_provider": active_provider,
+        "active_model": ACTIVE_MODEL,
+        "external_available": EXTERNAL_LLM_AVAILABLE,
         "mode": (
             f"Connecté au LLM externe ({active_provider.upper()})"
             if active_provider != "sovereign_autonomous_engine"
@@ -124,7 +128,8 @@ def llm_status():
                 "recommended_model": "qwen2.5:7b"
             }
         },
-        "model_configured": settings.LLM_MODEL
+        "model_configured": ACTIVE_MODEL,
+        "recommended_provider": "groq" if not EXTERNAL_LLM_AVAILABLE else active_provider
     }
 
 # -------------------------------------------------------------
@@ -365,30 +370,88 @@ def get_parcel(id: str, db: Session = Depends(get_db)):
 async def upload_parcel_photo(
     id: str,
     file: UploadFile = File(...),
+    photo_type: Optional[str] = Form("leaf"),  # leaf | soil
+    caption: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
     db: Session = Depends(get_db)
 ):
     parcel = db.query(Parcel).filter(Parcel.id == id).first()
     if not parcel and id != "demo-diana":
         raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-    
+
     filename = f"{uuid.uuid4()}_{file.filename}"
     file_path = os.path.join(settings.UPLOAD_DIR, filename)
-    
+
     content = await file.read()
+    if len(content) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Photo trop volumineuse (8 Mo maximum).")
     with open(file_path, "wb") as f:
         f.write(content)
-        
+
+    photo_type = (photo_type or "leaf").lower().strip()
+    if photo_type not in ("leaf", "soil"):
+        photo_type = "leaf"
+
     photo = ParcelPhoto(
         parcel_id=parcel.id if parcel else "demo-diana",
         path=file_path,
-        size_bytes=len(content)
+        size_bytes=len(content),
+        photo_type=photo_type,
+        caption=caption,
+        latitude=latitude if latitude is not None else (parcel.latitude if parcel else None),
+        longitude=longitude if longitude is not None else (parcel.longitude if parcel else None),
     )
     db.add(photo)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        # Compatibilité bases anciennes sans les colonnes photo_type/caption/GPS
+        db.rollback()
+        photo = ParcelPhoto(
+            parcel_id=parcel.id if parcel else "demo-diana",
+            path=file_path,
+            size_bytes=len(content),
+        )
+        db.add(photo)
+        db.commit()
     db.refresh(photo)
-    
-    url = f"/uploads/{filename}"
-    return ParcelPhotoOut(photo_id=photo.id, url=url)
+
+    return ParcelPhotoOut(
+        photo_id=photo.id,
+        url=f"/uploads/{filename}",
+        photo_type=getattr(photo, "photo_type", None) or "leaf",
+        caption=getattr(photo, "caption", None),
+        taken_at=getattr(photo, "taken_at", None),
+        latitude=getattr(photo, "latitude", None),
+        longitude=getattr(photo, "longitude", None),
+    )
+
+
+@router.get("/parcels/{id}/photos", response_model=List[ParcelPhotoOut], tags=["Parcels"])
+def list_parcel_photos(id: str, db: Session = Depends(get_db)):
+    """Galerie par parcelle : photos de feuille et de sol, avec légende et repère GPS."""
+    parcel = db.query(Parcel).filter(Parcel.id == id).first()
+    if not parcel and id != "demo-diana":
+        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+    photos = (
+        db.query(ParcelPhoto)
+        .filter(ParcelPhoto.parcel_id == id)
+        .order_by(ParcelPhoto.taken_at.desc())
+        .all()
+    )
+    return [
+        ParcelPhotoOut(
+            photo_id=p.id,
+            url=f"/uploads/{os.path.basename(p.path or '')}",
+            photo_type=getattr(p, "photo_type", None) or "leaf",
+            caption=getattr(p, "caption", None),
+            taken_at=getattr(p, "taken_at", None),
+            latitude=getattr(p, "latitude", None),
+            longitude=getattr(p, "longitude", None),
+        )
+        for p in photos
+    ]
 
 @router.delete("/parcels/{id}/photos", tags=["Parcels", "Compliance"])
 def delete_parcel_photos(id: str, db: Session = Depends(get_db)):
@@ -589,21 +652,29 @@ def parcel_soil(id: str, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 @router.get("/parcels/{id}/diseases", response_model=List[DiseaseRiskOut], tags=["Agronomy"])
 def parcel_disease_risks(id: str, db: Session = Depends(get_db)):
+    """
+    Risques sanitaires pilotés par la culture principale et le climat récent
+    (NASA POWER 14 j, J-4). Les niveaux sont des indicateurs à confirmer par observation.
+    """
     parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    country = parcel.country if parcel else "MDG"
-    
-    if country == "MDG":
-        return [
-            DiseaseRiskOut(disease="Pyriculariose du riz (Magnaporthe oryzae)", risk_level="high", confidence=0.88),
-            DiseaseRiskOut(disease="Mildiou des solanacées (Phytophthora infestans)", risk_level="medium", confidence=0.76),
-            DiseaseRiskOut(disease="Mosaïque africaine du manioc (CMD)", risk_level="medium", confidence=0.82)
-        ]
-    else:
-        return [
-            DiseaseRiskOut(disease="Septoriose du blé (Zymoseptoria tritici)", risk_level="medium", confidence=0.84),
-            DiseaseRiskOut(disease="Mildiou de la pomme de terre (Phytophthora)", risk_level="low", confidence=0.91),
-            DiseaseRiskOut(disease="Rouille jaune des céréales (Puccinia striiformis)", risk_level="medium", confidence=0.78)
-        ]
+    if not parcel:
+        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+
+    from app.weather_service import get_recent_environment, assess_disease_risks
+
+    env = get_recent_environment(parcel.latitude, parcel.longitude, days=14)
+    top = (
+        db.query(Recommendation)
+        .filter(Recommendation.parcel_id == id)
+        .order_by(Recommendation.score.desc())
+        .first()
+    )
+    crop_name = None
+    if top and top.plant:
+        crop_name = top.plant.name_fr or top.plant.name_en or top.plant.scientific_name
+
+    risks = assess_disease_risks(crop_name, env)
+    return [DiseaseRiskOut(**r) for r in risks]
 
 # -------------------------------------------------------------
 # 8. Leaf Image Diagnosis & Context Fusion
@@ -755,62 +826,139 @@ def get_alerts(db: Session = Depends(get_db)):
     alerts = db.query(Alert).order_by(Alert.created_at.desc()).all()
     if alerts:
         return alerts
-    
-    now = datetime.utcnow()
-    return [
-        AlertOut(
-            id="alt-1",
-            parcel_id="demo-diana",
-            type="Weather / Cyclone",
-            severity="warning",
-            text="Heavy rain vigilance alert: active tropical depression in the Mozambique Channel. Plan adequate drainage for low-lying fields.",
-            created_at=now,
-            read=False
-        ),
-        AlertOut(
-            id="alt-2",
-            parcel_id="demo-diana",
-            type="Crop Health / Downy Mildew",
-            severity="critical",
-            text="Relative humidity > 90% sustained over 48 hours. Very high risk of downy mildew onset. Inspect the undersides of leaves.",
-            created_at=now,
-            read=False
+
+    # No synthetic alerts: an empty list tells the UI that no threshold has been tripped yet.
+    return []
+
+# -------------------------------------------------------------
+# 11b. Phase 1 — Météo : temps réel, référence 12 mois, prévision 16 j, brief de stade
+# -------------------------------------------------------------
+def _resolve_parcel_or_404(parcel_id: str, db: Session) -> Parcel:
+    parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if not parcel:
+        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+    return parcel
+
+
+@router.get("/weather/current", tags=["Weather"])
+def weather_current(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180)):
+    """Conditions actuelles (Open-Meteo) + humidité du sol dérivée."""
+    from app.weather_service import get_current_and_forecast
+    from app.realtime_weather import get_realtime_soil_moisture_sport_lis
+
+    data = get_current_and_forecast(lat, lng, days=7)
+    data["soil_moisture"] = get_realtime_soil_moisture_sport_lis(lat, lng)
+    return data
+
+
+@router.get("/weather/forecast", tags=["Weather"])
+def weather_forecast(parcel_id: str = Query(...), days: int = Query(16, ge=1, le=16), db: Session = Depends(get_db)):
+    """Prévision quotidienne plafonnée à 16 jours pour la dernière GPS de la parcelle."""
+    parcel = _resolve_parcel_or_404(parcel_id, db)
+    from app.weather_service import get_current_and_forecast
+    return get_current_and_forecast(parcel.latitude, parcel.longitude, days=days)
+
+
+@router.get("/weather/reference", tags=["Weather"])
+def weather_reference(parcel_id: str = Query(...), db: Session = Depends(get_db)):
+    """Bilan des 12 derniers mois (NASA POWER, J-4) : pluie, température, humidité, jours secs/humides."""
+    parcel = _resolve_parcel_or_404(parcel_id, db)
+    from app.weather_service import get_reference_12_months
+    return get_reference_12_months(parcel.latitude, parcel.longitude)
+
+
+@router.get("/weather/stage-brief", tags=["Weather"])
+def weather_stage_brief(
+    parcel_id: str = Query(...),
+    stage: str = Query("vegetative"),
+    crop_id: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """
+    Fiche par stade de culture (3 à 38 mois) : fenêtre agro-climatique, risques connus.
+    Pas de prévision déterministe au-delà de 16 jours.
+    """
+    parcel = _resolve_parcel_or_404(parcel_id, db)
+    from app.weather_service import get_reference_12_months, stage_brief
+
+    reference = get_reference_12_months(parcel.latitude, parcel.longitude)
+    crop_name = None
+    if crop_id:
+        plant = db.query(Plant).filter(Plant.id == crop_id).first()
+        crop_name = (plant.name_fr or plant.name_en or plant.scientific_name) if plant else None
+    if not crop_name:
+        top = (
+            db.query(Recommendation)
+            .filter(Recommendation.parcel_id == parcel_id)
+            .order_by(Recommendation.score.desc())
+            .first()
         )
-    ]
+        if top and top.plant:
+            crop_name = top.plant.name_fr or top.plant.name_en or top.plant.scientific_name
+
+    return stage_brief(parcel.country or "MDG", crop_name, stage, reference)
 
 # -------------------------------------------------------------
 # 12. Institutional Dashboard Stats
 # -------------------------------------------------------------
 @router.get("/stats/overview", response_model=StatsOverviewResponse, tags=["Dashboard"])
 def get_stats_overview(db: Session = Depends(get_db)):
-    total_parcels = db.query(Parcel).count()
-    if total_parcels == 0:
-        total_parcels = 48
-    
+    """
+    Tableau de bord territorial. Les totaux (parcelles, surface, agriculteurs)
+    sont calculés depuis la base ; les caractéristiques de risque climatique par
+    pays sont des références stables. data_mode="demo" quand la base est vide.
+    """
+    parcels = db.query(Parcel).all()
+    total_parcels = len(parcels)
+    total_area_ha = round(sum(p.area_ha or 0.0 for p in parcels), 1)
+    active_farmers = db.query(User).count() or total_parcels
+
+    region_defaults = {
+        "MDG": dict(
+            region="Diana (Antsiranana, Nosy Be, Ambanja)",
+            country="Madagascar",
+            top_recommended_crop="Rainfed Rice / Cassava / Cocoa",
+            cyclone_risk="High (Active Cyclone Season)",
+            drought_risk="Moderate (October Low-flow)",
+        ),
+        "LUX": dict(
+            region="Luxembourg & Gutland",
+            country="Luxembourg",
+            top_recommended_crop="Winter Wheat / Rapeseed / Barley",
+            cyclone_risk="None",
+            drought_risk="High (Recurrent Dry Summer Periods)",
+        ),
+    }
+
+    regions: List[RegionStat] = []
+    for code, d in region_defaults.items():
+        subset = [p for p in parcels if p.country == code]
+        richness_values = []
+        for p in subset:
+            profiles = db.query(SoilProfile).filter(SoilProfile.parcel_id == p.id).all()
+            richness_values.extend(
+                s.richness_index for s in profiles if s.richness_index is not None
+            )
+        avg_richness = (
+            round(sum(richness_values) / len(richness_values), 1)
+            if richness_values else 0.0
+        )
+        regions.append(RegionStat(
+            region=d["region"],
+            country=d["country"],
+            parcels_count=len(subset),
+            avg_soil_richness=avg_richness,
+            top_recommended_crop=d["top_recommended_crop"],
+            cyclone_risk=d["cyclone_risk"],
+            drought_risk=d["drought_risk"],
+        ))
+
     return StatsOverviewResponse(
         total_parcels=total_parcels,
-        total_area_ha=142.5,
-        active_farmers=34,
-        regions=[
-            RegionStat(
-                region="Diana (Antsiranana, Nosy Be, Ambanja)",
-                country="Madagascar",
-                parcels_count=32,
-                avg_soil_richness=74.2,
-                top_recommended_crop="Rainfed Rice / Cassava / Cocoa",
-                cyclone_risk="High (Active Cyclone Season)",
-                drought_risk="Moderate (October Low-flow)"
-            ),
-            RegionStat(
-                region="Luxembourg & Gutland",
-                country="Luxembourg",
-                parcels_count=16,
-                avg_soil_richness=82.0,
-                top_recommended_crop="Winter Wheat / Rapeseed / Barley",
-                cyclone_risk="None",
-                drought_risk="High (Recurrent Dry Summer Periods)"
-            )
-        ]
+        total_area_ha=total_area_ha,
+        active_farmers=active_farmers,
+        regions=regions,
+        data_mode="live" if total_parcels > 0 else "demo",
     )
 
 # -------------------------------------------------------------
@@ -870,6 +1018,58 @@ def get_dynamic_restoration_plan_endpoint(parcel_id: Optional[str] = None, db: S
     """
     from app.dynamic_engine import DynamicDataEngine
     return DynamicDataEngine.get_dynamic_restoration_plan(parcel_id or "", db)
+
+
+# --- Phase 3 : reforestation multi-usages, tourisme et GPS -----------------
+def _parcel_country(parcel: Optional[Parcel]) -> str:
+    if parcel and parcel.country:
+        c = parcel.country.upper()
+        if "madagascar" in c or "diana" in c or c.startswith("MG"):
+            return "MDG"
+        if "luxembourg" in c:
+            return "LUX"
+    if parcel and parcel.latitude is not None:
+        return "MDG" if parcel.latitude < 0 else "LUX"
+    return "MDG"
+
+
+@router.get("/reforestation/species", tags=["Restoration"])
+def reforestation_species(country: str = "MDG"):
+    from app.restoration_service import SPECIES_CATALOG
+    return {"country": country.upper(), "species": SPECIES_CATALOG.get(country.upper(), SPECIES_CATALOG["MDG"])}
+
+
+@router.get("/reforestation/plan", tags=["Restoration"])
+def reforestation_plan(parcel_id: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.restoration_service import build_restoration_plan
+    parcel = None
+    if parcel_id:
+        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if parcel is None:
+        parcel = db.query(Parcel).first()
+    return build_restoration_plan(parcel, _parcel_country(parcel))
+
+
+@router.get("/tourism/attractions", tags=["Restoration"])
+def tourism_attractions(parcel_id: Optional[str] = None, lat: Optional[float] = None, lng: Optional[float] = None, country: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.restoration_service import list_tourism_points
+    parcel = None
+    if parcel_id:
+        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if parcel is not None:
+        lat = lat if lat is not None else parcel.latitude
+        lng = lng if lng is not None else parcel.longitude
+        country = country or _parcel_country(parcel)
+    return list_tourism_points(lat, lng, (country or "MDG").upper())
+
+
+@router.get("/parcels/{parcel_id}/gps-check", tags=["Restoration"])
+def parcel_gps_check(parcel_id: str, db: Session = Depends(get_db)):
+    from app.restoration_service import gps_check
+    parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if not parcel:
+        raise HTTPException(status_code=404, detail="Parcelle introuvable")
+    return gps_check(parcel)
 
 @router.get("/dashboard/dynamic-summary", tags=["Dashboard"])
 def get_dynamic_dashboard_summary_endpoint(db: Session = Depends(get_db)):
@@ -1010,19 +1210,18 @@ def download_passport_pdf(parcel_id: str, db: Session = Depends(get_db)):
         p = compute_resilience_passport(parcel_id, db)
     return FileResponse(p.pdf_path, media_type="application/pdf", filename=f"passport_{parcel_id[:8]}.pdf")
 
-@router.get("/passport/verify/{hash_code}", tags=["Innovation I1 - Passeport"])
 def verify_passport_public(hash_code: str, db: Session = Depends(get_db)):
-    """Point d'entrée public de vérification d'authenticité pour banques, investisseurs et auditeurs."""
+    """Point d'entrée public de vérification d'intégrité (SHA-256). Réservé au préfixe /api."""
     from app.models import ResiliencePassport
     p = db.query(ResiliencePassport).filter(ResiliencePassport.content_hash == hash_code).first()
     if not p:
-        raise HTTPException(status_code=404, detail="Passeport introuvable ou certificat falsifié.")
-    
+        raise HTTPException(status_code=404, detail="Passeport introuvable ou sceau invalide.")
+
     parcel = p.parcel
     grade = "AAA" if p.global_score >= 85 else ("AA" if p.global_score >= 70 else ("A" if p.global_score >= 55 else "B"))
     return {
         "verified": True,
-        "certification_status": "CERTIFIÉ CONFORME & AUDITABLE",
+        "certification_status": "VÉRIFIÉ — sceau d'intégrité interne (non certifié par une banque, une assurance ou un registre tiers)",
         "passport_id": p.id,
         "parcel_id": p.parcel_id,
         "parcel_name": parcel.name if parcel else "Inconnu",
@@ -1138,20 +1337,20 @@ def get_compliance_registre():
     """Registre formel des activités de traitement (Article 30 du RGPD)."""
     return {
         "responsable_traitement": {
-            "organisation": "TerraLux AI Consortium (Luxembourg & Madagascar)",
-            "contact": "dpo@terralux.lu",
-            "dpo_designation": "Certifié CNPD Luxembourg"
+            "organisation": "TerraLux AI (déploiement administré par le propriétaire du compte)",
+            "contact": "adresse e-mail de l'administrateur à renseigner dans la configuration de production",
+            "dpo_designation": "DPO à désigner si les seuils RGPD s'appliquent ; registre Art. 30 maintenu en interne"
         },
         "hebergement_souverain": {
-            "fournisseur": "Scaleway / Exoscale / OVHcloud (Datacenter Luxembourg / EU)",
-            "certification": "SecNumCloud / ISO 27001",
-            "transfert_hors_ue": "Aucun (Zéro transfert US Cloud Act)"
+            "fournisseur": "cible UE : Scaleway / Exoscale / OVHcloud ; fournisseur effectif à vérifier selon le déploiement",
+            "certification": "objectif SecNumCloud / ISO 27001 (non certifié à ce jour)",
+            "transfert_hors_ue": "à vérifier selon le fournisseur effectif ; les appels LLM externes (Groq/OpenAI) sont désactivés par défaut"
         },
         "activites_de_traitement": [
             {
                 "id": "ACT-01",
                 "nom": "Recommandation agronomique et Passeport de Résilience",
-                "finalite": "Calcul des cultures optimales et certification de résilience bancable",
+                "finalite": "Calcul des cultures adaptées et estimation interne de résilience (non certifiée par une banque, assureur ou tiers)",
                 "categories_donnees": ["Coordonnées GPS des parcelles", "Caractéristiques du sol (pH, azote, SOC)", "Historique cultural"],
                 "duree_conservation": "Durée d'exploitation de la parcelle + 3 ans",
                 "mesures_securite": "Chiffrement AES-256 au repos, TLS 1.3 en transit, hash SHA-256"
@@ -1170,7 +1369,7 @@ def get_compliance_registre():
                 "finalite": "Conseil agronomique interactif factuel",
                 "categories_donnees": ["Historique des requêtes conversationnelles", "Identifiant de session"],
                 "duree_conservation": "90 jours d'inactivité de session",
-                "mesures_securite": "Inférence locale souveraine (aucun appel OpenAI/Anthropic/US Cloud), audit SHA-256"
+                "mesures_securite": "Par défaut : moteur à règles interne ; appel LLM externe uniquement si une clé est configurée (voir GET /system/llm-status) ; journal SHA-256"
             },
             {
                 "id": "ACT-04",
@@ -1211,7 +1410,11 @@ def get_llm_audit_logs(
             "model_name": log.model_name,
             "latency_ms": log.latency_ms,
             "created_at": log.created_at.isoformat() if log.created_at else None,
-            "sovereignty_status": "LOCAL_EU_NO_THIRD_PARTY_TRANSFER"
+            "sovereignty_status": (
+                "RULE_BASED_LOCAL"
+                if (not log.model_name or str(log.model_name).lower().startswith("rule"))
+                else f"EXTERNAL_MODEL_USED:{log.model_name}"
+            )
         }
         for log in logs
     ]
@@ -1230,9 +1433,17 @@ def get_locations(country: Optional[str] = None, db: Session = Depends(get_db)):
         data["total"] = len(data["locations"])
     return data
 
-# Include router both at root / and with /api prefix
+# Include router at root (compatibility for tests / legacy calls) and with /api prefix
 app.include_router(router)
 app.include_router(router, prefix="/api")
+
+# Public verification API under /api only, so the SPA owns /passport/verify/:hash in the browser
+app.add_api_route(
+    "/api/passport/verify/{hash_code}",
+    verify_passport_public,
+    methods=["GET"],
+    tags=["Innovation I1 - Passeport"],
+)
 
 # -------------------------------------------------------------
 # 14. Serve Frontend SPA (Production fallback)

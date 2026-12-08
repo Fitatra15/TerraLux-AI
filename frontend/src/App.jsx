@@ -6,12 +6,14 @@ import ParcelPortfolio from './pages/ParcelPortfolio';
 import PastEventsScreen from './pages/PastEventsScreen';
 import ReforestationPlanScreen from './pages/ReforestationPlanScreen';
 import ResiliencePassportScreen from './pages/ResiliencePassportScreen';
+import PassportVerifyPage from './pages/PassportVerifyPage';
 import GuidesPage from './pages/GuidesPage';
 import SettingsPage from './pages/SettingsPage';
 import AboutPage from './pages/AboutPage';
 import Home from './pages/Home';
 import ParcelDetail from './pages/ParcelDetail';
 import Dashboard from './pages/Dashboard';
+import { PrivacyPage, TermsPage } from './pages/LegalPages';
 
 export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -40,10 +42,13 @@ export default function App() {
               <Route path="/portfolio" element={<ParcelPortfolio />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/passport/:id" element={<ResiliencePassportScreen />} />
+              <Route path="/passport/verify/:hash" element={<PassportVerifyPage />} />
               <Route path="/passport" element={<ResiliencePassportScreen />} />
               <Route path="/guides" element={<GuidesPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/about" element={<AboutPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/terms" element={<TermsPage />} />
 
               {/* Agronomic & Scientific Feature Routes */}
               <Route path="/events/:id" element={<PastEventsScreen />} />
@@ -65,8 +70,12 @@ export default function App() {
                   TerraLux <span className="text-emerald-400 italic">AI</span> — Luxury AgriTech & Sovereign Intelligence
                 </p>
                 <p className="text-[11px] text-slate-500 font-mono">
-                  The TerraLux Team • Conforme RGPD Art. 30 • Immunité Cloud Act 100% UE
+                  The TerraLux Team • RGPD Art. 30 registry • EU hosting target (verify actual deployment)
                 </p>
+                <div className="flex gap-3 text-[11px] font-mono">
+                  <Link to="/privacy" className="text-slate-400 hover:text-emerald-300">Privacy</Link>
+                  <Link to="/terms" className="text-slate-400 hover:text-emerald-300">Terms</Link>
+                </div>
               </div>
               <p className="text-[11px] text-slate-400 font-mono text-center sm:text-right">
                 NASA POWER • ISRIC SoilGrids v2 • FAO ECOCROP • NOAA IBTrACS

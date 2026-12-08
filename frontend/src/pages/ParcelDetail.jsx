@@ -6,7 +6,7 @@ import {
   Sprout, Droplets, Thermometer, ShieldAlert, Award,
   ChevronDown, ChevronUp, Camera, RefreshCw, Calendar,
   ArrowLeft, FileText, CheckCircle2, AlertTriangle, Layers,
-  TrendingUp, DollarSign, ShieldCheck, Scale, AlertCircle
+  TrendingUp, DollarSign, ShieldCheck, Scale, AlertCircle, CloudSun
 } from 'lucide-react';
 
 import { cachedGet, apiClient } from '../api/client';
@@ -38,6 +38,12 @@ export default function ParcelDetail() {
   const [soil, setSoil] = useState(null);
   const [events, setEvents] = useState([]);
   const [diseases, setDiseases] = useState([]);
+  const [weather, setWeather] = useState(null);
+  const [reference, setReference] = useState(null);
+  const [brief, setBrief] = useState(null);
+  const [stage, setStage] = useState('flowering');
+  const [photos, setPhotos] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -90,6 +96,20 @@ export default function ParcelDetail() {
       const disData = await cachedGet(`/parcels/${id}/diseases`);
       setDiseases(Array.isArray(disData) ? disData : []);
 
+      // 7. Phase 1 — météo temps réel, référence 12 mois, galerie photos
+      try {
+        const w = await cachedGet('/weather/current', { lat: pData.latitude, lng: pData.longitude });
+        setWeather(w);
+      } catch { /* service dégradé */ }
+      try {
+        const r = await cachedGet('/weather/reference', { parcel_id: id });
+        setReference(r);
+      } catch { /* référence indisponible */ }
+      try {
+        const ph = await apiClient.get(`/parcels/${id}/photos`);
+        setPhotos(Array.isArray(ph.data) ? ph.data : []);
+      } catch { setPhotos([]); }
+
     } catch (err) {
       console.error(err);
       setError("Unable to load parcel agronomic diagnostic data.");
@@ -101,6 +121,40 @@ export default function ParcelDetail() {
   useEffect(() => {
     fetchData();
   }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    cachedGet('/weather/stage-brief', { parcel_id: id, stage })
+      .then(setBrief)
+      .catch(() => {});
+  }, [id, stage]);
+
+  const refreshPhotos = async () => {
+    try {
+      const ph = await apiClient.get(`/parcels/${id}/photos`);
+      setPhotos(Array.isArray(ph.data) ? ph.data : []);
+    } catch { /* ignore */ }
+  };
+
+  const handlePhotoUpload = async (e, type) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('photo_type', type);
+    fd.append('caption', e.target.dataset.caption || '');
+    try {
+      await apiClient.post(`/parcels/${id}/photo`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await refreshPhotos();
+    } catch (err) {
+      console.warn('Photo upload failed', err);
+      alert("Impossible d'envoyer la photo (taille max 8 Mo).");
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
 
   if (loading) {
     return (
@@ -501,6 +555,84 @@ export default function ParcelDetail() {
             </div>
           </div>
 
+          {/* Phase 1 — Météo temps réel, référence 12 mois, brief de stade */}
+          <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-sm space-y-4">
+            <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center justify-between">
+              <span className="flex items-center gap-2"><CloudSun className="w-4 h-4 text-accent" /> Live Weather & Climate Reference</span>
+              <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full ${weather?.data_mode === 'live' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                {weather?.data_mode === 'live' ? 'Open-Meteo live' : 'Degraded mode'}
+              </span>
+            </h3>
+
+            {weather?.current && (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2 rounded-xl bg-gray-50"><div className="text-[10px] text-gray-500">Temperature</div><div className="font-bold text-gray-800">{weather.current.temperature_c ?? '—'} °C</div></div>
+                <div className="p-2 rounded-xl bg-gray-50"><div className="text-[10px] text-gray-500">Humidity</div><div className="font-bold text-gray-800">{weather.current.relative_humidity_pct ?? '—'} %</div></div>
+                <div className="p-2 rounded-xl bg-gray-50"><div className="text-[10px] text-gray-500">Rain now</div><div className="font-bold text-gray-800">{weather.current.precipitation_mm ?? 0} mm</div></div>
+                <div className="p-2 rounded-xl bg-gray-50"><div className="text-[10px] text-gray-500">Wind</div><div className="font-bold text-gray-800">{weather.current.wind_speed_kmh ?? '—'} km/h</div></div>
+              </div>
+            )}
+
+            {Array.isArray(weather?.forecast_days) && weather.forecast_days.length > 0 && (
+              <div>
+                <div className="text-[10px] font-bold text-gray-500 uppercase mb-1">Next {Math.min(weather.forecast_days.length, 7)} days</div>
+                <div className="space-y-1">
+                  {weather.forecast_days.slice(0, 5).map((d, i) => (
+                    <div key={i} className="flex items-center justify-between text-[11px] bg-gray-50 rounded-lg px-2 py-1">
+                      <span className="font-mono text-gray-600">{d.date}</span>
+                      <span>{d.temp_min_c ?? '—'}° / <b>{d.temp_max_c ?? '—'}°</b></span>
+                      <span className="text-cyan-700">{d.rain_mm ?? 0} mm</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(weather?.short_term_alerts) && weather.short_term_alerts.length > 0 && (
+              <div className="space-y-1">
+                {weather.short_term_alerts.slice(0, 3).map((a, i) => (
+                  <div key={i} className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1">{a.message}</div>
+                ))}
+              </div>
+            )}
+
+            {reference && (
+              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100 space-y-1">
+                <div className="text-[10px] font-bold text-emerald-800 uppercase flex items-center gap-1"><Layers className="w-3 h-3" /> Reference — last 12 months (NASA POWER, J-4)</div>
+                <div className="grid grid-cols-2 gap-1 text-[11px] text-gray-700">
+                  <span>Rainfall: <b>{reference.total_rain_mm ?? '—'} mm</b></span>
+                  <span>Mean T: <b>{reference.mean_temperature_c ?? '—'} °C</b></span>
+                  <span>Mean RH: <b>{reference.mean_relative_humidity_pct ?? '—'} %</b></span>
+                  <span>Dry days &lt;1 mm: <b>{reference.dry_days_lt_1mm ?? '—'}</b></span>
+                </div>
+                <div className="text-[10px] text-gray-500">{reference.interpretation}</div>
+              </div>
+            )}
+
+            {brief && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-gray-700">Crop stage: {brief.stage}</span>
+                  <select value={stage} onChange={(e) => setStage(e.target.value)} className="text-[11px] border rounded-lg px-2 py-1 bg-white">
+                    <option value="semis">Seedling / planting</option>
+                    <option value="vegetative">Vegetative growth</option>
+                    <option value="flowering">Flowering</option>
+                    <option value="production">Production / filling</option>
+                    <option value="harvest">Harvest</option>
+                  </select>
+                </div>
+                <div className="text-[11px] text-gray-600 bg-gray-50 rounded-lg px-2 py-1">
+                  Window: {brief.agronomic_window?.temperature_c?.min}–{brief.agronomic_window?.temperature_c?.max} °C • {brief.agronomic_window?.rainfall_mm_per_month?.min}–{brief.agronomic_window?.rainfall_mm_per_month?.max} mm/month
+                </div>
+                <p className="text-[11px] text-gray-700">{brief.stage_focus}</p>
+                <ul className="text-[11px] text-gray-600 list-disc pl-4 space-y-0.5">
+                  {(brief.known_risks || []).slice(0, 3).map((r, i) => <li key={i}>{r}</li>)}
+                </ul>
+                <p className="text-[10px] text-gray-500 italic">{brief.forecast_limit_note}</p>
+              </div>
+            )}
+          </div>
+
           {/* 3. Bloc Risques Maladies (Prompt 2.3 & 7) */}
           <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-sm space-y-3">
             <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center gap-2">
@@ -513,7 +645,8 @@ export default function ParcelDetail() {
                 <div key={idx} className="p-3 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold text-gray-800 block">{d.disease}</span>
-                    <span className="text-[10px] text-gray-500">Model Confidence: {Math.round(d.confidence * 100)}%</span>
+                    <span className="text-[10px] text-gray-500">Confiance: {Math.round(d.confidence * 100)}%{d.source ? ` • ${d.source}` : ''}</span>
+                    {d.reason && <span className="text-[10px] text-gray-600 block mt-0.5 max-w-xs">{d.reason}</span>}
                   </div>
                   <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
                     d.risk_level === 'high' ? 'bg-red-100 text-red-700' :
@@ -542,6 +675,40 @@ export default function ParcelDetail() {
                   <div className="text-[10px] text-gray-500">
                     {ev.start} {ev.end ? `to ${ev.end}` : ''} • Source: {ev.source}
                   </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Phase 1 — Galerie feuille / sol */}
+          <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center gap-2">
+              <Camera className="w-4 h-4 text-accent" />
+              <span>Leaf & Soil Photos</span>
+            </h3>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label className="p-2 rounded-xl bg-gray-50 border border-gray-200 cursor-pointer hover:bg-gray-100">
+                <span className="font-bold block text-[11px] text-gray-700">Leaf photo</span>
+                <span className="text-[10px] text-gray-500">Symptoms, spots, chlorosis</span>
+                <input type="file" accept="image/*" className="hidden" disabled={uploading}
+                  onChange={(e) => handlePhotoUpload(e, 'leaf')} />
+              </label>
+              <label className="p-2 rounded-xl bg-gray-50 border border-gray-200 cursor-pointer hover:bg-gray-100">
+                <span className="font-bold block text-[11px] text-gray-700">Soil photo</span>
+                <span className="text-[10px] text-gray-500">Colour, texture, stones, moisture</span>
+                <input type="file" accept="image/*" className="hidden" disabled={uploading}
+                  onChange={(e) => handlePhotoUpload(e, 'soil')} />
+              </label>
+            </div>
+            {photos.length === 0 && (
+              <p className="text-[11px] text-gray-500">No photo yet. A leaf or soil photo refines the diagnosis and recommendation.</p>
+            )}
+            <div className="grid grid-cols-3 gap-2">
+              {photos.map((p) => (
+                <div key={p.photo_id} className="space-y-1">
+                  <img src={p.url} alt={p.caption || p.photo_type} className="w-full h-20 object-cover rounded-lg border border-gray-200" />
+                  <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${p.photo_type === 'soil' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{p.photo_type}</span>
+                  {p.caption && <p className="text-[10px] text-gray-500 truncate">{p.caption}</p>}
                 </div>
               ))}
             </div>

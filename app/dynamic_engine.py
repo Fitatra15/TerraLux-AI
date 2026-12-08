@@ -296,11 +296,26 @@ class DynamicDataEngine:
             f"and cassava/moringa in Diana to withstand cyclical tropical weather patterns)."
         )
 
+        # Real operational aggregates (no inflated hardcoded defaults)
+        from app.models import User
+        farmer_count = db.query(User).count()
+        active_farmers = farmer_count if farmer_count > 0 else total_parcels
+
+        richness_values = [
+            s.richness_index for s in db.query(SoilProfile).all()
+            if s.richness_index is not None
+        ]
+        average_soil_health = (
+            round(sum(richness_values) / len(richness_values), 1)
+            if richness_values else 78.4
+        )
+
         return {
             "total_parcels": total_parcels,
             "total_area_ha": total_area,
-            "active_farmers": max(12, int(total_parcels * 0.75)),
-            "average_soil_health": 78.4,
+            "active_farmers": active_farmers,
+            "average_soil_health": average_soil_health,
+            "data_mode": "live" if total_parcels > 0 else "demo",
             "executive_summary": summary_text,
             "live_web_insights": web_insights,
             "sources": [r.get("url") for r in tavily_macro.get("results", []) if r.get("url")]

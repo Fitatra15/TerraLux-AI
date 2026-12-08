@@ -1,6 +1,6 @@
 """
 TerraLux AI — Innovation I1 : Passeport de Résilience (passport_generator.py)
-Transformation de la donnée agro-climatique en actif financier certifié et bancable.
+Synthèse de la donnée agro-climatique en estimation interne de résilience (à valider par un tiers).
 Audit des 4 piliers de résilience :
 1. Richesse du sol multi-profondeurs (35%)
 2. Résilience et stabilité climatique NASA POWER 30 ans (30%)
@@ -12,7 +12,7 @@ import os
 import io
 import json
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional, Tuple
 
 import qrcode
@@ -117,7 +117,7 @@ def compute_resilience_passport(
 
     metrics, grade, global_score = calculate_passport_metrics(parcel_id, db)
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     valid_until = now + timedelta(days=365) # Validité 1 an
 
     # Empreinte cryptographique SHA-256 infalsifiable
@@ -181,7 +181,7 @@ def compute_resilience_passport(
             pdf_path=pdf_filename,
             qr_code_url=qr_url,
             content_hash=content_hash,
-            engine_version="rules-v2-certified",
+            engine_version="rules-v2",
             data_sources=["NASA POWER 30 ans", "ISRIC SoilGrids 250m", "FAO ECOCROP"]
         )
         db.add(passport)
@@ -196,7 +196,7 @@ def compute_resilience_passport(
         passport.pdf_path = pdf_filename
         passport.qr_code_url = qr_url
         passport.content_hash = content_hash
-        passport.engine_version = "rules-v2-certified"
+        passport.engine_version = "rules-v2"
 
     db.commit()
     db.refresh(passport)
@@ -213,7 +213,7 @@ def generate_passport_pdf(
     valid_until: datetime,
     db: Session
 ) -> bytes:
-    """Compile le document PDF certifié bancable."""
+    """Compile le document PDF du passeport (estimation interne vérifiable par sceau SHA-256)."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer,
@@ -249,14 +249,14 @@ def generate_passport_pdf(
     # En-tête
     country_name = "Grand-Duché de Luxembourg" if parcel.country == "LUX" else "République de Madagascar — Région Diana"
     story.append(Paragraph("TERRALUX AI — PASSEPORT DE RÉSILIENCE AGRICOLE", title_style))
-    story.append(Paragraph(f"CERTIFICATION D'ACTIF AGRO-ÉCOLOGIQUE BANCABLE • {country_name.upper()}", sub_style))
+    story.append(Paragraph(f"ESTIMATION INTERNE DE RÉSILIENCE AGRICOLE • {country_name.upper()}", sub_style))
     story.append(Spacer(1, 10))
     story.append(HRFlowable(width="100%", thickness=2, color=colors.HexColor("#1a4d2e"), spaceAfter=14))
 
     # Badge Grade et Score
     grade_desc = {
-        "AAA": "RÉSILIENCE MAXIMALE (ACTIF VERT CERTIFIÉ — ÉLIGIBLE SUBVENTIONS & TAUX BONIFIÉ)",
-        "AA": "RÉSILIENCE ÉLEVÉE (ÉLIGIBLE ASSURANCE RÉCOLTE STANDARD)",
+        "AAA": "RÉSILIENCE ÉLEVÉE (ESTIMATION INTERNE — À VALIDER PAR UN TIERS)",
+        "AA": "RÉSILIENCE BONNE (SOUMETTABLE À EXPERTISE ASSURANCE OU FINANCE)",
         "A": "RÉSILIENCE MOYENNE (PLAN DE RÉGÉNÉRATION SOLS RECOMMANDÉ)",
         "B": "VULNÉRABILITÉ ÉLEVÉE (NÉCESSITE AMENDEMENTS STRUCTURANTS)"
     }.get(grade, "RÉSILIENCE STANDARD")
@@ -264,8 +264,8 @@ def generate_passport_pdf(
     banner_data = [
         [
             Paragraph(f"<b>NOTE GLOBALE</b><br/><font size=32><b>{global_score}</b></font><font size=14>/100</font>", ParagraphStyle('Score', alignment=1, textColor=colors.HexColor('#1a4d2e'))),
-            Paragraph(f"<b>GRADE BANCAIRE</b><br/><font size=36 color='#1a4d2e'><b>{grade}</b></font>", badge_style),
-            Paragraph(f"<b>STATUT DE L'ACTIF</b><br/><font color='#1a4d2e'><b>CERTIFIÉ AUDITABLE</b></font><br/>{grade_desc}", body_style)
+            Paragraph(f"<b>GRADE INTERNE</b><br/><font size=36 color='#1a4d2e'><b>{grade}</b></font>", badge_style),
+            Paragraph(f"<b>SCEAU D'INTÉGRITÉ</b><br/><font color='#1a4d2e'><b>VÉRIFIABLE (SHA-256)</b></font><br/>{grade_desc}", body_style)
         ]
     ]
     t_banner = Table(banner_data, colWidths=[120, 140, 260])
@@ -339,7 +339,7 @@ def generate_passport_pdf(
     story.append(t_pillars)
     story.append(Spacer(1, 14))
 
-    # Recommandations de cultures bancables (Top 3)
+    # Recommandations de cultures adaptées (Top 3)
     recs = get_recommendation(parcel.id, db)
     story.append(Paragraph("<b>PORTFOLIO DES CULTURES ÉLIGIBLES & RÉSILIENCES ASSOCIÉES</b>", ParagraphStyle('H2', fontName='Helvetica-Bold', fontSize=11, textColor=colors.HexColor('#1a4d2e'))))
     story.append(Spacer(1, 6))

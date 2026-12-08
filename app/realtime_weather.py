@@ -10,7 +10,7 @@ import os
 import math
 import time
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 import requests
 
@@ -102,7 +102,7 @@ def get_realtime_weather_open_meteo(lat: float, lon: float) -> Dict[str, Any]:
                 },
                 "daily_forecast_7d": forecast_days,
                 "short_term_alerts": short_term_alerts,
-                "fetched_at": datetime.utcnow().isoformat()
+                "fetched_at": datetime.now(timezone.utc).isoformat()
             }
             _WEATHER_CACHE[cache_key] = {"timestamp": now, "data": result}
             return result
@@ -256,7 +256,7 @@ def get_nasa_power_latest_data(lat: float, lon: float, days: int = 14) -> Dict[s
     Ne demande jamais 'aujourd'hui' pour éviter les rejets d'API.
     """
     # Marge de sécurité de 4 jours
-    end_dt = datetime.utcnow() - timedelta(days=4)
+    end_dt = datetime.now(timezone.utc) - timedelta(days=4)
     start_dt = end_dt - timedelta(days=days)
 
     cache_key = f"nasa_pow_{lat:.3f}_{lon:.3f}_{end_dt.strftime('%Y%m%d')}"

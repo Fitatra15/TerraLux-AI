@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime
+from datetime import datetime, timezone
 from app.db import SessionLocal, init_db
 from app.models import Parcel, Plant, PlantCountry, CropHistory, SoilProfile, Observation
 from app.engine import (
@@ -169,7 +169,7 @@ def test_rotation(db):
     db.add(parcel)
     db.commit()
 
-    current_year = datetime.utcnow().year
+    current_year = datetime.now(timezone.utc).year
     rice = db.query(Plant).filter(Plant.scientific_name == "Oryza sativa").first()
 
     # Enregistrer du riz (Poaceae) l'année dernière N-1

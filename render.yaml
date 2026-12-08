@@ -1,3 +1,7 @@
+# TerraLux AI — configuration Render (brouillon de production)
+# Plan gratuit : disque éphémère. Pour une exploitation réelle, utiliser une base
+# managée PostgreSQL (DATABASE_URL) et, si nécessaire, un disque persistant.
+
 services:
   - type: web
     name: terralux-ai
@@ -5,16 +9,34 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     region: frankfurt
+    # healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: 10000
       - key: PROJECT_NAME
         value: "TerraLux AI"
       - key: VERSION
-        value: "1.0.0"
+        value: "2.0.0-phase4"
       - key: SECRET_KEY
         generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      # Restreindre aux domaines de production une fois le nom stable
       - key: CORS_ORIGINS
-        value: '["*"]'
+        value: '["https://terralux-ai.onrender.com"]'
+      # SQLite : adapté à la démo. En production, remplacer par PostgreSQL managé :
+      # postgresql://USER:PASSWORD@HOST:5432/terralux
       - key: DATABASE_URL
         value: "sqlite:///./terralux.db"
+      - key: UPLOAD_DIR
+        value: "/var/data/uploads"
+      - key: LLM_MODEL
+        value: "llama-3.3-70b-versatile"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      # - key: OLLAMA_URL
+      #   value: "http://localhost:11434"

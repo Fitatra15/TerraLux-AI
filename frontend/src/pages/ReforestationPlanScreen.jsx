@@ -44,6 +44,9 @@ export default function ReforestationPlanScreen() {
   const [selectedSpeciesIndex, setSelectedSpeciesIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [multiPlan, setMultiPlan] = useState(null);
+  const [tourism, setTourism] = useState(null);
+  const [gps, setGps] = useState(null);
 
   // 1. Fetch available parcels
   useEffect(() => {
@@ -80,6 +83,14 @@ export default function ReforestationPlanScreen() {
       });
   }, [selectedParcelId]);
 
+  // Phase 3 : plan multi-usages (bois/fruit/médicinal), tourisme et GPS
+  useEffect(() => {
+    const pid = selectedParcelId || '';
+    apiClient.get(`/reforestation/plan?parcel_id=${pid}`).then(r => setMultiPlan(r.data)).catch(() => setMultiPlan(null));
+    apiClient.get(`/tourism/attractions?parcel_id=${pid}`).then(r => setTourism(r.data)).catch(() => setTourism(null));
+    if (pid) apiClient.get(`/parcels/${pid}/gps-check`).then(r => setGps(r.data)).catch(() => setGps(null));
+  }, [selectedParcelId]);
+
   const handleExportPlan = () => {
     setExporting(true);
     setTimeout(() => {
@@ -113,7 +124,7 @@ export default function ReforestationPlanScreen() {
             </Link>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
               <Trees className="w-3.5 h-3.5" />
-              <span>100% Dynamic Agroforestry & Carbon Engine (Tavily + SoilGrids)</span>
+              <span>Dynamic agroforestry planning (Tavily optional + SoilGrids)</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-serif text-white tracking-tight">
               Ecological Restoration & Canopy Plan
@@ -343,10 +354,10 @@ export default function ReforestationPlanScreen() {
               <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/20 text-xs text-emerald-200/90 space-y-1">
                 <div className="font-bold font-mono flex items-center gap-1.5 text-emerald-300">
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Certified Carbon Asset (Luxembourg Future Fund)</span>
+                  <span>Carbon monitoring estimate (not a certified offset)</span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-normal">
-                  Every parcel replanted under this verified dynamic strategy generates sovereign carbon credits certified in compliance with GDPR Art. 30 and acceptable for banking guarantees.
+                  This strategy proposes planting-suitability and biomass estimates. Real carbon credits require a recognized standard (e.g. VCS, Plan Vivo, REDD+) and an external audit; the module does not issue credits or banking guarantees.
                 </p>
               </div>
 
@@ -354,6 +365,129 @@ export default function ReforestationPlanScreen() {
 
           </div>
 
+        </div>
+
+        {/* Phase 3 : plan multi-usages (peuples + environnement) */}
+        {multiPlan && (
+          <section className="space-y-6">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h2 className="text-2xl font-serif text-white">Arbres utiles aux populations et à l'environnement</h2>
+              <span className="text-[11px] font-mono text-slate-400">{multiPlan.country} • {multiPlan.parcel_name}</span>
+            </div>
+
+            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {(multiPlan.species || []).map(sp => (
+                <div key={sp.scientific_name} className="glass-card rounded-2xl p-5 border border-white/10 space-y-3">
+                  <div>
+                    <div className="text-white font-semibold">{sp.common_name}</div>
+                    <div className="text-[11px] font-mono text-emerald-300 italic">{sp.scientific_name}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(sp.uses || []).map(u => (
+                      <span key={u} className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-200">{u}</span>
+                    ))}
+                  </div>
+                  <div className="text-xs text-slate-300 space-y-1">
+                    <div><span className="text-slate-500">Bois :</span> {sp.wood_use}</div>
+                    <div><span className="text-slate-500">Écartement :</span> {sp.spacing_m} m • <span className="text-slate-500">1ère récolte :</span> {sp.cycle_months_to_first_harvest} mois</div>
+                    <div className="text-slate-400">{sp.role}</div>
+                    <div className="text-[10px] font-mono text-slate-500">Estimation biomasse interne : {sp.biomass_tco2_ha_yr_estimate} t CO₂/ha/an (non certifié)</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-6">
+              <div className="glass-card rounded-2xl p-6 border border-white/10 space-y-4">
+                <h3 className="text-lg font-semibold text-white">Répartition par usage (surface boisée indicative)</h3>
+                {(multiPlan.use_mix || []).map(item => (
+                  <div key={item.use} className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-200">{item.use}</span>
+                      <span className="font-mono text-emerald-300">{item.share_pct}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                      <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${item.share_pct}%` }} />
+                    </div>
+                    <div className="text-[10px] text-slate-500">{(item.examples || []).join(', ')}</div>
+                  </div>
+                ))}
+                <p className="text-[11px] text-slate-400 border-t border-white/10 pt-3">{multiPlan.biomass_estimate?.note}</p>
+              </div>
+
+              <div className="glass-card rounded-2xl p-6 border border-white/10 space-y-3">
+                <h3 className="text-lg font-semibold text-white">Zones de plantation</h3>
+                {(multiPlan.zones || []).map(z => (
+                  <div key={z.zone} className="text-xs space-y-1 p-3 rounded-xl bg-black/30 border border-white/5">
+                    <div className="text-emerald-300 font-medium">{z.zone}</div>
+                    <div className="text-slate-300">{z.purpose}</div>
+                    <div className="text-slate-500">{z.pattern}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="glass-card rounded-2xl p-6 border border-white/10">
+              <h3 className="text-lg font-semibold text-white mb-3">Calendrier de mise en place (0 à 38 mois et au-delà)</h3>
+              <div className="grid md:grid-cols-4 gap-3">
+                {(multiPlan.schedule_months || []).map(s => (
+                  <div key={s.window} className="p-4 rounded-xl bg-black/30 border border-white/5">
+                    <div className="text-emerald-300 font-mono text-sm mb-2">{s.window}</div>
+                    <ul className="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
+                      {s.actions.map(a => <li key={a}>{a}</li>)}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Agro-tourisme et contrôle GPS */}
+        <div className="grid lg:grid-cols-2 gap-6">
+          {tourism && (
+            <section className="glass-card rounded-2xl p-6 border border-white/10 space-y-3">
+              <h3 className="text-lg font-semibold text-white">Sorties agro-touristiques proches</h3>
+              <div className="space-y-2">
+                {(tourism.points || []).map(p => (
+                  <div key={p.name} className="flex items-start justify-between gap-3 text-xs p-3 rounded-xl bg-black/30 border border-white/5">
+                    <div>
+                      <div className="text-slate-100 font-medium">{p.name} <span className="text-slate-500">• {p.type}</span></div>
+                      <div className="text-slate-400">{p.interest}</div>
+                      <div className="text-[10px] font-mono text-slate-500">Saison conseillée : {p.season}</div>
+                    </div>
+                    {p.distance_km_from_parcel != null && (
+                      <span className="shrink-0 font-mono text-emerald-300">{p.distance_km_from_parcel} km</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p className="text-[10px] text-slate-500">{tourism.note}</p>
+            </section>
+          )}
+
+          {gps && (
+            <section className="glass-card rounded-2xl p-6 border border-white/10 space-y-3">
+              <h3 className="text-lg font-semibold text-white">Contrôle GPS de la parcelle</h3>
+              <div className="flex items-center gap-2 text-xs">
+                <span className={`px-2.5 py-1 rounded-full font-mono ${gps.status === 'ok' ? 'bg-emerald-500/15 text-emerald-300' : gps.status === 'out_of_box' ? 'bg-red-500/15 text-red-300' : 'bg-amber-500/15 text-amber-300'}`}>
+                  {gps.status}
+                </span>
+                <span className="text-slate-400">Plage attendue : {gps.valid_range?.lat_min} à {gps.valid_range?.lat_max}° lat, {gps.valid_range?.lng_min} à {gps.valid_range?.lng_max}° lng</span>
+              </div>
+              {gps.issues?.length > 0 && (
+                <ul className="text-xs text-amber-200/90 space-y-1 list-disc list-inside">
+                  {gps.issues.map(i => <li key={i}>{i}</li>)}
+                </ul>
+              )}
+              <div>
+                <div className="text-[11px] font-mono text-slate-400 uppercase mb-1">Recommandations de relevé</div>
+                <ul className="text-xs text-slate-300 space-y-1 list-disc list-inside">
+                  {(gps.suggestions || []).map(s => <li key={s}>{s}</li>)}
+                </ul>
+              </div>
+            </section>
+          )}
         </div>
 
       </div>
