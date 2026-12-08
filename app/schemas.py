@@ -150,6 +150,9 @@ class DiseaseRiskOut(BaseModel):
     disease: str
     risk_level: str # low, medium, high
     confidence: float
+    reason: Optional[str] = None
+    source: Optional[str] = None
+    observed: Optional[Dict[str, Any]] = None
 
 # --- Diagnosis (Leaf & Multimodal Context Fusion) ---
 class DiagnosisResponse(BaseModel):

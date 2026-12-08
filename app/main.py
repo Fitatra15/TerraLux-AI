@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import List, Optional
 from datetime import datetime, date, timezone
 
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Query
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -589,21 +589,29 @@ def parcel_soil(id: str, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 @router.get("/parcels/{id}/diseases", response_model=List[DiseaseRiskOut], tags=["Agronomy"])
 def parcel_disease_risks(id: str, db: Session = Depends(get_db)):
+    """
+    Risques sanitaires pilotés par la culture principale et le climat récent
+    (NASA POWER 14 j, J-4). Les niveaux sont des indicateurs à confirmer par observation.
+    """
     parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    country = parcel.country if parcel else "MDG"
-    
-    if country == "MDG":
-        return [
-            DiseaseRiskOut(disease="Pyriculariose du riz (Magnaporthe oryzae)", risk_level="high", confidence=0.88),
-            DiseaseRiskOut(disease="Mildiou des solanacées (Phytophthora infestans)", risk_level="medium", confidence=0.76),
-            DiseaseRiskOut(disease="Mosaïque africaine du manioc (CMD)", risk_level="medium", confidence=0.82)
-        ]
-    else:
-        return [
-            DiseaseRiskOut(disease="Septoriose du blé (Zymoseptoria tritici)", risk_level="medium", confidence=0.84),
-            DiseaseRiskOut(disease="Mildiou de la pomme de terre (Phytophthora)", risk_level="low", confidence=0.91),
-            DiseaseRiskOut(disease="Rouille jaune des céréales (Puccinia striiformis)", risk_level="medium", confidence=0.78)
-        ]
+    if not parcel:
+        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+
+    from app.weather_service import get_recent_environment, assess_disease_risks
+
+    env = get_recent_environment(parcel.latitude, parcel.longitude, days=14)
+    top = (
+        db.query(Recommendation)
+        .filter(Recommendation.parcel_id == id)
+        .order_by(Recommendation.score.desc())
+        .first()
+    )
+    crop_name = None
+    if top and top.plant:
+        crop_name = top.plant.name_fr or top.plant.name_en or top.plant.scientific_name
+
+    risks = assess_disease_risks(crop_name, env)
+    return [DiseaseRiskOut(**r) for r in risks]
 
 # -------------------------------------------------------------
 # 8. Leaf Image Diagnosis & Context Fusion
@@ -758,6 +766,74 @@ def get_alerts(db: Session = Depends(get_db)):
 
     # No synthetic alerts: an empty list tells the UI that no threshold has been tripped yet.
     return []
+
+# -------------------------------------------------------------
+# 11b. Phase 1 — Météo : temps réel, référence 12 mois, prévision 16 j, brief de stade
+# -------------------------------------------------------------
+def _resolve_parcel_or_404(parcel_id: str, db: Session) -> Parcel:
+    parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if not parcel:
+        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+    return parcel
+
+
+@router.get("/weather/current", tags=["Weather"])
+def weather_current(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180)):
+    """Conditions actuelles (Open-Meteo) + humidité du sol dérivée."""
+    from app.weather_service import get_current_and_forecast
+    from app.realtime_weather import get_realtime_soil_moisture_sport_lis
+
+    data = get_current_and_forecast(lat, lng, days=7)
+    data["soil_moisture"] = get_realtime_soil_moisture_sport_lis(lat, lng)
+    return data
+
+
+@router.get("/weather/forecast", tags=["Weather"])
+def weather_forecast(parcel_id: str = Query(...), days: int = Query(16, ge=1, le=16), db: Session = Depends(get_db)):
+    """Prévision quotidienne plafonnée à 16 jours pour la dernière GPS de la parcelle."""
+    parcel = _resolve_parcel_or_404(parcel_id, db)
+    from app.weather_service import get_current_and_forecast
+    return get_current_and_forecast(parcel.latitude, parcel.longitude, days=days)
+
+
+@router.get("/weather/reference", tags=["Weather"])
+def weather_reference(parcel_id: str = Query(...), db: Session = Depends(get_db)):
+    """Bilan des 12 derniers mois (NASA POWER, J-4) : pluie, température, humidité, jours secs/humides."""
+    parcel = _resolve_parcel_or_404(parcel_id, db)
+    from app.weather_service import get_reference_12_months
+    return get_reference_12_months(parcel.latitude, parcel.longitude)
+
+
+@router.get("/weather/stage-brief", tags=["Weather"])
+def weather_stage_brief(
+    parcel_id: str = Query(...),
+    stage: str = Query("vegetative"),
+    crop_id: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """
+    Fiche par stade de culture (3 à 38 mois) : fenêtre agro-climatique, risques connus.
+    Pas de prévision déterministe au-delà de 16 jours.
+    """
+    parcel = _resolve_parcel_or_404(parcel_id, db)
+    from app.weather_service import get_reference_12_months, stage_brief
+
+    reference = get_reference_12_months(parcel.latitude, parcel.longitude)
+    crop_name = None
+    if crop_id:
+        plant = db.query(Plant).filter(Plant.id == crop_id).first()
+        crop_name = (plant.name_fr or plant.name_en or plant.scientific_name) if plant else None
+    if not crop_name:
+        top = (
+            db.query(Recommendation)
+            .filter(Recommendation.parcel_id == parcel_id)
+            .order_by(Recommendation.score.desc())
+            .first()
+        )
+        if top and top.plant:
+            crop_name = top.plant.name_fr or top.plant.name_en or top.plant.scientific_name
+
+    return stage_brief(parcel.country or "MDG", crop_name, stage, reference)
 
 # -------------------------------------------------------------
 # 12. Institutional Dashboard Stats
