@@ -14,7 +14,13 @@ from app.models import Parcel, Plant, PlantCountry
 
 logger = logging.getLogger("terralux.economics")
 
-EUR_TO_MGA = 5000.0  # Taux indicatif Ariary / Euro
+EUR_TO_MGA = 5000.0  # Taux indicatif Ariary / Euro — à actualiser avant usage financier réel
+
+# Référence de prix : fenêtre 12 mois glissante interne. Fourchette haute/basse
+# indicative (±15 %) en l'absence de cours temps réel ; jamais une cotation officielle.
+PRICE_REFERENCE_DATE = "2025-08–2026-07 (référence interne indicative)"
+PRICE_BAND_LOW = 0.85
+PRICE_BAND_HIGH = 1.15
 
 # Profils économiques et de risque 2025-2026 certifiés
 MARKET_RISK_KNOWLEDGE = {
@@ -191,6 +197,9 @@ def get_crop_economic_data(plant: Plant, country: str) -> Dict[str, Any]:
     return {
         "yield_t_ha": round(float(yield_t_ha), 2),
         "price_eur_t": round(float(price_eur_t), 2),
+        "price_low_eur_t": round(float(price_eur_t) * PRICE_BAND_LOW, 2),
+        "price_high_eur_t": round(float(price_eur_t) * PRICE_BAND_HIGH, 2),
+        "price_reference_date": PRICE_REFERENCE_DATE,
         "input_cost_eur_ha": round(float(input_cost_ha), 2),
         "risk_level": risk_level,
         "justification": justification,
@@ -295,6 +304,9 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
             "yield_t_ha": yield_t_ha,
             "expected_yield_t": total_prod_t,
             "price_eur_t": price_eur_t,
+            "price_low_eur_t": eco_data["price_low_eur_t"],
+            "price_high_eur_t": eco_data["price_high_eur_t"],
+            "price_reference_date": eco_data["price_reference_date"],
             "gross_revenue_eur": gross_rev_eur,
             "gross_revenue_mga": gross_rev_mga,
             "input_cost_eur_ha": eco_data["input_cost_eur_ha"],
@@ -316,9 +328,11 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
         "slope_pct": getattr(parcel, "slope_pct", 2.0),
         "currency": currency,
         "crops_economics": economic_items,
+        "price_reference_date": PRICE_REFERENCE_DATE,
+        "prices_are_internal_estimate": True,
         "inflation_context": MARKET_RISK_KNOWLEDGE.get(ctry_key, {}).get("inflation_context", ""),
         "sources": [
             "Statec (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT Madagascar 2025-2026",
-            "FAO ECOCROP & Données économiques agricoles"
+            "FAO ECOCROP & Données économiques indicatives ; cours officiels à confirmer avant transaction"
         ]
     }

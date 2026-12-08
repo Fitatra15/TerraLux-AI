@@ -50,6 +50,10 @@ def init_db():
                 conn.execute(text("ALTER TABLE plants ADD COLUMN IF NOT EXISTS yield_t_ha FLOAT DEFAULT 4.0;"))
                 conn.execute(text("ALTER TABLE plants ADD COLUMN IF NOT EXISTS price_eur_t FLOAT DEFAULT 250.0;"))
                 conn.execute(text("ALTER TABLE plants ADD COLUMN IF NOT EXISTS input_cost_eur_ha FLOAT DEFAULT 600.0;"))
+                conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN IF NOT EXISTS photo_type VARCHAR(20) DEFAULT 'leaf';"))
+                conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN IF NOT EXISTS caption VARCHAR(255);"))
+                conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN IF NOT EXISTS latitude FLOAT;"))
+                conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN IF NOT EXISTS longitude FLOAT;"))
                 conn.execute(text("ALTER TABLE regions ADD COLUMN IF NOT EXISTS country VARCHAR(10) DEFAULT 'LUX';"))
                 conn.execute(text("ALTER TABLE cantons ADD COLUMN IF NOT EXISTS country VARCHAR(10) DEFAULT 'LUX';"))
                 conn.execute(text("ALTER TABLE communes ADD COLUMN IF NOT EXISTS country VARCHAR(10) DEFAULT 'LUX';"))
@@ -77,6 +81,21 @@ def init_db():
                     conn.execute(text("ALTER TABLE plants ADD COLUMN price_eur_t FLOAT DEFAULT 250.0;"))
                 if "input_cost_eur_ha" not in col_names_pl:
                     conn.execute(text("ALTER TABLE plants ADD COLUMN input_cost_eur_ha FLOAT DEFAULT 600.0;"))
+
+                # SQLite PRAGMA check on parcel_photos (Phase 1 photos leaf/soil + GPS)
+                try:
+                    res_ph = conn.execute(text("PRAGMA table_info(parcel_photos);")).fetchall()
+                    col_names_ph = [r[1] for r in res_ph]
+                    if "photo_type" not in col_names_ph:
+                        conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN photo_type VARCHAR(20) DEFAULT 'leaf';"))
+                    if "caption" not in col_names_ph:
+                        conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN caption VARCHAR(255);"))
+                    if "latitude" not in col_names_ph:
+                        conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN latitude FLOAT;"))
+                    if "longitude" not in col_names_ph:
+                        conn.execute(text("ALTER TABLE parcel_photos ADD COLUMN longitude FLOAT;"))
+                except Exception:
+                    pass
 
                 # SQLite PRAGMA check on geo tables
                 for tbl in ["regions", "cantons", "communes", "localities"]:
