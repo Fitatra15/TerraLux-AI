@@ -107,12 +107,24 @@ pip install -r requirements.txt
 python data_ingestion.py
 python db_seed.py
 
-# Lancer la suite complète de 37 tests unitaires
-pytest -v
+# Lancer la suite complète (74 tests unitaires et d'intégration)
+pytest -q
 
 # Lancer l'API FastAPI et le serveur d'évaluation
 uvicorn app.main:app --reload --port 8000
 ```
+
+### Variables d'environnement (Render / `.env`)
+| Variable | Rôle |
+|---|---|
+| `GROQ_API_KEY` | Active `llama-3.3-70b-versatile` (Groq, OpenAI-compatible). Sans clé : repli `rule-engine-local`. |
+| `OPENAI_API_KEY` / `OPENAI_BASE_URL` | Fournisseur alternatif compatible OpenAI. |
+| `TAVILY_API_KEY` | Recherche web agricole documentée pour les plans de restauration ; repli catalogue si absente. |
+| `JWT_SECRET`, `SECRET_KEY` | Sceaux et sessions (valeurs générées par Render). |
+| `DATABASE_URL` | `sqlite:///./terralux.db` en démo ; PostgreSQL managé en production. |
+| `UPLOAD_DIR` | Dossier des photos feuille/sol (plafond 8 Mo par fichier). |
+
+Aucun identifiant ne doit être commité ; les clés sont des secrets Render synchronisés (`sync: false` dans `render.yaml`).
 
 ---
 
@@ -137,6 +149,14 @@ uvicorn app.main:app --reload --port 8000
 - `DELETE /parcels/{id}/photos` : Droit à l'effacement physique et en base (RGPD Art. 17).
 - `GET /compliance/registre` : Registre formel des traitements (RGPD Art. 30).
 - `GET /audit/llm` : Journal d'audit souverain des inférences de modèles.
+
+### Phases 1–4 (fiabilité, météo, photos, assistant, reforestation)
+- `GET /weather/current`, `/weather/reference`, `/weather/forecast?days=1..16`, `/weather/stage-brief` : temps réel, référence 12 mois glissants, prévision plafonnée à 16 jours, briefs de stade 3–38 mois.
+- `GET /parcels/{id}/diseases` : risques maladie par règle climat × culture × stade (observation requise, pas de dose phytosanitaire).
+- `POST /parcels/{id}/photo` (`photo_type=leaf|soil`, légende, GPS) et `GET /parcels/{id}/photos`.
+- `GET /system/llm-status` : provider actif, modèle (`rule-engine-local` ou Groq/OpenAI), disponibilité externe.
+- `GET /reforestation/species`, `/reforestation/plan`, `/tourism/attractions`, `/parcels/{id}/gps-check`.
+- Méthodologie et limites : [`docs/METHODOLOGIE.md`](docs/METHODOLOGIE.md) ; conformité : [`docs/AVIS_JURIDIQUE_ET_CONFORMITE.md`](docs/AVIS_JURIDIQUE_ET_CONFORMITE.md).
 
 ---
 
