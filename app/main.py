@@ -99,9 +99,13 @@ def llm_status():
             return "***"
         return f"{k[:4]}...{k[-4:]}"
 
+    from app.chat_agent import ACTIVE_MODEL, EXTERNAL_LLM_AVAILABLE
+
     return {
         "status": "ok",
         "active_provider": active_provider,
+        "active_model": ACTIVE_MODEL,
+        "external_available": EXTERNAL_LLM_AVAILABLE,
         "mode": (
             f"Connecté au LLM externe ({active_provider.upper()})"
             if active_provider != "sovereign_autonomous_engine"
@@ -124,7 +128,8 @@ def llm_status():
                 "recommended_model": "qwen2.5:7b"
             }
         },
-        "model_configured": settings.LLM_MODEL
+        "model_configured": ACTIVE_MODEL,
+        "recommended_provider": "groq" if not EXTERNAL_LLM_AVAILABLE else active_provider
     }
 
 # -------------------------------------------------------------

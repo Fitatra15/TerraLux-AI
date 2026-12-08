@@ -124,6 +124,11 @@ export default function SettingsPage() {
               <div className="text-[11px] text-slate-400 leading-relaxed">
                 {llm?.mode || 'Connecting to system status…'}
               </div>
+              {llm?.active_model && (
+                <div className="text-[10px] font-mono text-slate-500">
+                  Active model: <span className="text-slate-300">{llm.active_model}</span>
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2 pt-1">
                 {[
                   ['Groq', llm?.providers?.groq?.configured],
