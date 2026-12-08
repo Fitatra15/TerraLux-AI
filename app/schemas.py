@@ -65,6 +65,11 @@ class ParcelOut(BaseModel):
 class ParcelPhotoOut(BaseModel):
     photo_id: str
     url: str
+    photo_type: Optional[str] = "leaf"
+    caption: Optional[str] = None
+    taken_at: Optional[datetime] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 # --- Recommendations ---
 class RecommendationReason(BaseModel):

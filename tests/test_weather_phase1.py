@@ -129,3 +129,21 @@ def test_stage_brief_limits_long_horizon_and_shows_window(monkeypatch):
     assert brief["known_risks"]
     assert "16" in brief["forecast_limit_note"]
     assert brief["reference_12m"]["total_rain_mm"] == 1700.0
+
+
+def test_photo_upload_supports_leaf_and_soil_types():
+    pid = _parcel_id()
+    resp = client.post(
+        f"/parcels/{pid}/photo",
+        files={"file": ("soil.jpg", b"FAKE_SOIL_BYTES", "image/jpeg")},
+        data={"photo_type": "soil", "caption": "Topsoil, 0–20 cm"},
+    )
+    assert resp.status_code == 200, resp.text
+    item = resp.json()
+    assert item["photo_type"] == "soil"
+    assert item["caption"] == "Topsoil, 0–20 cm"
+
+    listing = client.get(f"/parcels/{pid}/photos")
+    assert listing.status_code == 200
+    photos = listing.json()
+    assert any(p["photo_type"] == "soil" for p in photos)

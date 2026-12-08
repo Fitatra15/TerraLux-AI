@@ -365,30 +365,88 @@ def get_parcel(id: str, db: Session = Depends(get_db)):
 async def upload_parcel_photo(
     id: str,
     file: UploadFile = File(...),
+    photo_type: Optional[str] = Form("leaf"),  # leaf | soil
+    caption: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
     db: Session = Depends(get_db)
 ):
     parcel = db.query(Parcel).filter(Parcel.id == id).first()
     if not parcel and id != "demo-diana":
         raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-    
+
     filename = f"{uuid.uuid4()}_{file.filename}"
     file_path = os.path.join(settings.UPLOAD_DIR, filename)
-    
+
     content = await file.read()
+    if len(content) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Photo trop volumineuse (8 Mo maximum).")
     with open(file_path, "wb") as f:
         f.write(content)
-        
+
+    photo_type = (photo_type or "leaf").lower().strip()
+    if photo_type not in ("leaf", "soil"):
+        photo_type = "leaf"
+
     photo = ParcelPhoto(
         parcel_id=parcel.id if parcel else "demo-diana",
         path=file_path,
-        size_bytes=len(content)
+        size_bytes=len(content),
+        photo_type=photo_type,
+        caption=caption,
+        latitude=latitude if latitude is not None else (parcel.latitude if parcel else None),
+        longitude=longitude if longitude is not None else (parcel.longitude if parcel else None),
     )
     db.add(photo)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        # Compatibilité bases anciennes sans les colonnes photo_type/caption/GPS
+        db.rollback()
+        photo = ParcelPhoto(
+            parcel_id=parcel.id if parcel else "demo-diana",
+            path=file_path,
+            size_bytes=len(content),
+        )
+        db.add(photo)
+        db.commit()
     db.refresh(photo)
-    
-    url = f"/uploads/{filename}"
-    return ParcelPhotoOut(photo_id=photo.id, url=url)
+
+    return ParcelPhotoOut(
+        photo_id=photo.id,
+        url=f"/uploads/{filename}",
+        photo_type=getattr(photo, "photo_type", None) or "leaf",
+        caption=getattr(photo, "caption", None),
+        taken_at=getattr(photo, "taken_at", None),
+        latitude=getattr(photo, "latitude", None),
+        longitude=getattr(photo, "longitude", None),
+    )
+
+
+@router.get("/parcels/{id}/photos", response_model=List[ParcelPhotoOut], tags=["Parcels"])
+def list_parcel_photos(id: str, db: Session = Depends(get_db)):
+    """Galerie par parcelle : photos de feuille et de sol, avec légende et repère GPS."""
+    parcel = db.query(Parcel).filter(Parcel.id == id).first()
+    if not parcel and id != "demo-diana":
+        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+    photos = (
+        db.query(ParcelPhoto)
+        .filter(ParcelPhoto.parcel_id == id)
+        .order_by(ParcelPhoto.taken_at.desc())
+        .all()
+    )
+    return [
+        ParcelPhotoOut(
+            photo_id=p.id,
+            url=f"/uploads/{os.path.basename(p.path or '')}",
+            photo_type=getattr(p, "photo_type", None) or "leaf",
+            caption=getattr(p, "caption", None),
+            taken_at=getattr(p, "taken_at", None),
+            latitude=getattr(p, "latitude", None),
+            longitude=getattr(p, "longitude", None),
+        )
+        for p in photos
+    ]
 
 @router.delete("/parcels/{id}/photos", tags=["Parcels", "Compliance"])
 def delete_parcel_photos(id: str, db: Session = Depends(get_db)):

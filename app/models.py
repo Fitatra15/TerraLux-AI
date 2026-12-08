@@ -73,6 +73,10 @@ class ParcelPhoto(Base):
     size_bytes = Column(Integer, nullable=True)
     consent_given = Column(Boolean, default=False) # RGPD
     delete_after = Column(DateTime, nullable=True) # Rétention 24 mois
+    photo_type = Column(String(20), default="leaf") # leaf | soil
+    caption = Column(Text, nullable=True)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
 
     parcel = relationship("Parcel", back_populates="photos")
 
