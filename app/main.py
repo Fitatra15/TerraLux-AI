@@ -1019,6 +1019,58 @@ def get_dynamic_restoration_plan_endpoint(parcel_id: Optional[str] = None, db: S
     from app.dynamic_engine import DynamicDataEngine
     return DynamicDataEngine.get_dynamic_restoration_plan(parcel_id or "", db)
 
+
+# --- Phase 3 : reforestation multi-usages, tourisme et GPS -----------------
+def _parcel_country(parcel: Optional[Parcel]) -> str:
+    if parcel and parcel.country:
+        c = parcel.country.upper()
+        if "madagascar" in c or "diana" in c or c.startswith("MG"):
+            return "MDG"
+        if "luxembourg" in c:
+            return "LUX"
+    if parcel and parcel.latitude is not None:
+        return "MDG" if parcel.latitude < 0 else "LUX"
+    return "MDG"
+
+
+@router.get("/reforestation/species", tags=["Restoration"])
+def reforestation_species(country: str = "MDG"):
+    from app.restoration_service import SPECIES_CATALOG
+    return {"country": country.upper(), "species": SPECIES_CATALOG.get(country.upper(), SPECIES_CATALOG["MDG"])}
+
+
+@router.get("/reforestation/plan", tags=["Restoration"])
+def reforestation_plan(parcel_id: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.restoration_service import build_restoration_plan
+    parcel = None
+    if parcel_id:
+        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if parcel is None:
+        parcel = db.query(Parcel).first()
+    return build_restoration_plan(parcel, _parcel_country(parcel))
+
+
+@router.get("/tourism/attractions", tags=["Restoration"])
+def tourism_attractions(parcel_id: Optional[str] = None, lat: Optional[float] = None, lng: Optional[float] = None, country: Optional[str] = None, db: Session = Depends(get_db)):
+    from app.restoration_service import list_tourism_points
+    parcel = None
+    if parcel_id:
+        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if parcel is not None:
+        lat = lat if lat is not None else parcel.latitude
+        lng = lng if lng is not None else parcel.longitude
+        country = country or _parcel_country(parcel)
+    return list_tourism_points(lat, lng, (country or "MDG").upper())
+
+
+@router.get("/parcels/{parcel_id}/gps-check", tags=["Restoration"])
+def parcel_gps_check(parcel_id: str, db: Session = Depends(get_db)):
+    from app.restoration_service import gps_check
+    parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+    if not parcel:
+        raise HTTPException(status_code=404, detail="Parcelle introuvable")
+    return gps_check(parcel)
+
 @router.get("/dashboard/dynamic-summary", tags=["Dashboard"])
 def get_dynamic_dashboard_summary_endpoint(db: Session = Depends(get_db)):
     """
