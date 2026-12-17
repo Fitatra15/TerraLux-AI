@@ -45,6 +45,22 @@ def test_assistant_keeps_explicit_parcel_even_when_message_names_another_region(
         db.close()
 
 
+def test_unknown_explicit_parcel_is_rejected_instead_of_defaulting():
+    from app.chat_agent import run_chat_agent
+
+    db = SessionLocal()
+    try:
+        result = run_chat_agent(
+            "Quelle culture recommander ici ?",
+            parcel_id="00000000-0000-0000-0000-000000000000",
+            db=db,
+        )
+        assert result["tool_calls"] == []
+        assert "introuvable" in result["response"]
+    finally:
+        db.close()
+
+
 def test_honest_labels_are_used_across_ui_sources():
     forbidden = [
         "Grade AAA Strong",

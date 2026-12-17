@@ -1174,10 +1174,36 @@ def run_chat_agent(
     # Une parcelle active transmise par l'interface (parcel_id) est prioritaire :
     # la recherche textuelle ne peut pas la remplacer par une autre parcelle.
     requested_parcel_id = parcel_id
+    requested_parcel = None
+    if requested_parcel_id:
+        requested_parcel = db.query(Parcel).filter(Parcel.id == requested_parcel_id).first()
+        if not requested_parcel:
+            response_text = (
+                "Parcelle introuvable pour cet identifiant. Rouvrez une fiche de parcelle depuis le portefeuille "
+                "ou commencez une question sans parcelle active ; TerraLux n'utilise pas une autre exploitation "
+                "à votre place."
+            )
+            user_msg = ChatMessage(session_id=session.id, role="user", content=message)
+            asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=[])
+            session.parcel_id = None
+            db.add(user_msg)
+            db.add(asst_msg)
+            db.commit()
+            log_audit_trail(session.id, message, response_text, [], db)
+            return {
+                "session_id": session.id,
+                "message_id": asst_msg.id,
+                "response": response_text,
+                "tool_calls": []
+            }
+
     effective_parcel_id = parcel_id or session.parcel_id
     if parcel_id:
         session.parcel_id = parcel_id
         db.commit()
+    if effective_parcel_id and not db.query(Parcel).filter(Parcel.id == effective_parcel_id).first():
+        session.parcel_id = None
+        effective_parcel_id = None
     tool_calls_executed = []
     response_text = ""
 
