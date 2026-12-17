@@ -1171,7 +1171,13 @@ def run_chat_agent(
         session.parcel_id = parcel_id
         db.commit()
 
+    # Une parcelle active transmise par l'interface (parcel_id) est prioritaire :
+    # la recherche textuelle ne peut pas la remplacer par une autre parcelle.
+    requested_parcel_id = parcel_id
     effective_parcel_id = parcel_id or session.parcel_id
+    if parcel_id:
+        session.parcel_id = parcel_id
+        db.commit()
     tool_calls_executed = []
     response_text = ""
 
@@ -1184,18 +1190,20 @@ def run_chat_agent(
         except Exception:
             custom_area_override = None
 
-    # Détection dynamique de parcelle si l'utilisateur mentionne une ville ou un nom dans son message
-    searched = search_parcel_by_name(message, db)
-    if searched.get("found"):
-        effective_parcel_id = searched["parcel_id"]
-        session.parcel_id = effective_parcel_id
-        db.commit()
-        tool_calls_executed.append({
-            "tool": "search_parcel_by_name",
-            "name": searched["name"],
-            "parcel_id": effective_parcel_id
-        })
-    elif not effective_parcel_id:
+    # Détection dynamique de parcelle uniquement quand l'interface n'en impose pas déjà une active.
+    searched = None
+    if not requested_parcel_id:
+        searched = search_parcel_by_name(message, db)
+        if searched.get("found"):
+            effective_parcel_id = searched["parcel_id"]
+            session.parcel_id = effective_parcel_id
+            db.commit()
+            tool_calls_executed.append({
+                "tool": "search_parcel_by_name",
+                "name": searched["name"],
+                "parcel_id": effective_parcel_id
+            })
+    if not effective_parcel_id:
         p_first = db.query(Parcel).first()
         effective_parcel_id = p_first.id if p_first else None
 
@@ -1461,13 +1469,33 @@ def run_chat_agent(
                             fn_args = {}
 
                         if fn_name == "search_parcel_by_name":
-                            tool_output = execute_backend_function(fn_name, fn_args, db)
-                            tool_calls_executed.append({"tool": fn_name, **fn_args})
-                            if tool_output.get("found") and tool_output.get("parcel_id"):
-                                effective_parcel_id = tool_output["parcel_id"]
-                                if session:
-                                    session.parcel_id = effective_parcel_id
-                                    db.commit()
+                            if requested_parcel_id:
+                                # L'assistant reste sur la parcelle ouverte dans l'interface.
+                                active_p = db.query(Parcel).filter(Parcel.id == requested_parcel_id).first()
+                                if active_p:
+                                    effective_parcel_id = active_p.id
+                                    tool_output = {
+                                        "found": True,
+                                        "parcel_id": active_p.id,
+                                        "name": active_p.name,
+                                        "region": active_p.region,
+                                        "country": active_p.country,
+                                        "latitude": active_p.latitude,
+                                        "longitude": active_p.longitude,
+                                        "locked_to_active_parcel": True
+                                    }
+                                    tool_calls_executed.append({"tool": fn_name, "parcel_id": active_p.id, "locked_to_active_parcel": True})
+                                else:
+                                    tool_output = execute_backend_function(fn_name, fn_args, db)
+                                    tool_calls_executed.append({"tool": fn_name, **fn_args})
+                            else:
+                                tool_output = execute_backend_function(fn_name, fn_args, db)
+                                tool_calls_executed.append({"tool": fn_name, **fn_args})
+                                if tool_output.get("found") and tool_output.get("parcel_id"):
+                                    effective_parcel_id = tool_output["parcel_id"]
+                                    if session:
+                                        session.parcel_id = effective_parcel_id
+                                        db.commit()
                         else:
                             if "parcel_id" not in fn_args and effective_parcel_id:
                                 fn_args["parcel_id"] = effective_parcel_id

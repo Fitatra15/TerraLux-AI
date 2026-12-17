@@ -2,7 +2,7 @@
 TerraLux AI — Module de Backtesting Scientifique (backtest.py)
 Évaluation empirique du moteur de décision sur vérité terrain (FAOSTAT & Enquêtes terrain).
 Calcul de Top-1, Top-3, MRR (Mean Reciprocal Rank) et matrice de confusion agronomique.
-Génération d'un rapport certifié HTML/PDF.
+Génération d'un rapport HTML/PDF interne de validation.
 """
 import os
 import sys
@@ -52,12 +52,12 @@ GROUND_TRUTH_DATASET = [
 ]
 
 def seed_ground_truth(db: Session, force_reseed: bool = False):
-    """Insère ou synchronise le jeu de vérité terrain certifié."""
+    """Insère ou synchronise le jeu de données de référence utilisé pour le recalcul."""
     count = db.query(GroundTruth).count()
     if count == len(GROUND_TRUTH_DATASET) and not force_reseed:
         return
 
-    logger.info("Ensemencement / synchronisation du jeu de vérité terrain certifié...")
+    logger.info("Ensemencement / synchronisation du jeu de données de référence...")
     db.query(GroundTruth).delete()
     db.commit()
 

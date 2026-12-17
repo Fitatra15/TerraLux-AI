@@ -121,7 +121,7 @@ def get_realtime_weather_open_meteo(lat: float, lon: float) -> Dict[str, Any]:
         },
         "daily_forecast_7d": [],
         "short_term_alerts": [],
-        "fetched_at": datetime.utcnow().isoformat()
+        "fetched_at": datetime.now(timezone.utc).isoformat()
     }
 
 

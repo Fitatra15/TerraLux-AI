@@ -114,7 +114,7 @@ export default function GuidesPage() {
                     <div className="flex items-center justify-between pt-2">
                       <div className="flex items-center gap-2 text-xs font-mono text-emerald-400">
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Sovereign real-time audited process</span>
+                        <span>Transparent documented workflow</span>
                       </div>
 
                       <Link

@@ -33,7 +33,7 @@ export default function ResiliencePassportScreen() {
       const res = await apiClient.post(`/passport/${targetId}`);
       setPassport(res.data);
     } catch (e) {
-      console.warn("Fallback to high-assurance certified passport state", e);
+      console.warn("Fallback to internal resilience assessment state", e);
       setPassport({
         passport_id: '197a3c10-1ee9-404f-b3ec-4b463902898b',
         parcel_id: id || '845ef4e9-b776-40b4-af77-c84510862b1e',
@@ -64,7 +64,7 @@ export default function ResiliencePassportScreen() {
     try {
       window.open(`/api/passport/${targetId}/pdf`, '_blank');
     } catch (e) {
-      alert("Error opening certified PDF.");
+      alert("Error opening internal PDF.");
     } finally {
       setTimeout(() => setDownloading(false), 1200);
     }
@@ -90,10 +90,6 @@ export default function ResiliencePassportScreen() {
   const waterScore = Math.round(100 - (passport?.components?.water_stress_risk || 18));
   const healthScore = Math.round(100 - (passport?.components?.disease_risk_score || 14));
 
-  const validUntilFormatted = passport?.valid_until 
-    ? new Date(passport.valid_until).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
-    : 'November 16, 2027';
-
   return (
     <div className="min-h-screen bg-[#06120D] text-slate-100 py-10 px-4 sm:px-6 lg:px-12 selection:bg-emerald-500/30">
       <div className="max-w-5xl mx-auto space-y-10">
@@ -112,13 +108,13 @@ export default function ResiliencePassportScreen() {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Internal Resilience Passport • Eligible for third-party review</span>
+                <span>Internal Resilience Assessment • third-party audit required for financing use</span>
               </div>
               <h1 className="text-3xl sm:text-5xl font-serif text-white tracking-tight">
-                Certified Resilience Passport
+                Internal Resilience Passport
               </h1>
               <p className="text-slate-400 text-xs sm:text-sm font-light">
-                Sovereign certification of the 4 agro-ecological pillars for agricultural banks, insurers, and sovereign wealth funds.
+                Internal agronomic score across four pillars. It is not a bank, insurance, or official certification; an external expert audit is required before financing use.
               </p>
             </div>
 
@@ -126,8 +122,8 @@ export default function ResiliencePassportScreen() {
               <div className="px-5 py-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xl flex items-center gap-3">
                 <div className="w-3 h-3 rounded-full bg-emerald-400 shadow-glow-mint animate-pulse" />
                 <div>
-                  <div className="text-[10px] font-mono uppercase text-slate-400">Sovereign Rating</div>
-                  <div className="text-xl font-bold font-serif text-emerald-300">Grade {grade}</div>
+                  <div className="text-[10px] font-mono uppercase text-slate-400">Internal Rating</div>
+                  <div className="text-xl font-bold font-serif text-emerald-300">Band {grade}</div>
                 </div>
               </div>
             </div>
@@ -150,11 +146,11 @@ export default function ResiliencePassportScreen() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono font-bold tracking-widest text-emerald-400 uppercase">
-                    OFFICIAL RESILIENCE PASSPORT
+                    INTERNAL RESILIENCE ASSESSMENT
                   </span>
                   <span className="text-white/30">•</span>
                   <span className="text-xs font-mono text-slate-400">
-                    Sovereign Trust Registry
+                    Internal audit ledger (GDPR Art. 30)
                   </span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-serif text-white font-bold tracking-tight">
@@ -165,14 +161,14 @@ export default function ResiliencePassportScreen() {
                 </p>
               </div>
 
-              {/* Bank Grade Badge */}
+              {/* Internal score badge */}
               <div className="flex flex-col items-end">
                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-black flex flex-col items-center justify-center shadow-glow-mint font-serif">
                   <span className="text-2xl font-black">{grade}</span>
-                  <span className="text-[9px] font-mono uppercase font-bold tracking-tight">Tier 1 Asset</span>
+                  <span className="text-[9px] font-mono uppercase font-bold tracking-tight">Internal Tier</span>
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400/90 mt-1.5 font-bold">
-                  Resilience Passport Eligible
+                  Internal score only — no financing guarantee
                 </span>
               </div>
             </div>
@@ -188,7 +184,7 @@ export default function ResiliencePassportScreen() {
                   strokeWidth={9}
                   color={score >= 80 ? '#4ADE80' : '#FBBF24'}
                   label="Global Resilience Index"
-                  subtitle="4-Pillar Security Audit"
+                  subtitle="4-Pillar agronomic score"
                 />
               </div>
 
@@ -210,10 +206,10 @@ export default function ResiliencePassportScreen() {
                       <span>SHA-256 integrity seal (self-issued)</span>
                     </div>
                     <p className="text-xs text-slate-300 font-light">
-                      Scan to verify mathematical integrity on the GDPR Article 30 audit ledger.
+                      Scan verifies document integrity only; it is not an external certification.
                     </p>
                     <div className="text-[11px] font-mono text-slate-400">
-                      Certificate ID: <span className="text-white font-bold">{passport?.passport_id?.slice(0, 18) || '197a3c10-1ee9-404f'}...</span>
+                      Assessment ID: <span className="text-white font-bold">{passport?.passport_id?.slice(0, 18) || '197a3c10-1ee9-404f'}...</span>
                     </div>
                   </div>
                 </div>
@@ -267,10 +263,10 @@ export default function ResiliencePassportScreen() {
               </div>
             </div>
 
-            {/* Legal / Banking Notice */}
+            {/* Internal integrity notice */}
             <div className="mt-8 pt-6 border-t border-white/10 text-center relative z-10">
               <p className="text-[11px] font-mono text-slate-400">
-                This document is verifiable on the TerraLux Sovereign Ledger • Valid until {validUntilFormatted}
+                Internal SHA-256 integrity record • external expert validation required before financing use
               </p>
             </div>
 
@@ -287,12 +283,12 @@ export default function ResiliencePassportScreen() {
             className="w-full max-w-xl py-5 px-8 rounded-full bg-white hover:bg-emerald-100 text-black font-serif font-bold text-base sm:text-lg shadow-2xl shadow-emerald-500/20 hover:shadow-emerald-400/40 transition-all duration-300 hover:scale-102 active:scale-98 flex items-center justify-center gap-3 group"
           >
             <Download className="w-5 h-5 text-emerald-800 group-hover:translate-y-0.5 transition-transform" />
-            <span>{downloading ? 'Generating Certified PDF...' : 'Download Official Certified PDF'}</span>
+            <span>{downloading ? 'Generating internal PDF...' : 'Download Internal PDF (SHA-256 seal)'}</span>
           </button>
 
           <p className="text-xs font-mono text-slate-400 flex items-center gap-2">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>High-resolution vector PDF with cryptographic QR authentication and institutional seal.</span>
+            <span>Internal vector PDF with SHA-256 integrity seal and QR check; it is not an external government, bank, or carbon certificate.</span>
           </p>
         </div>
 

@@ -109,7 +109,7 @@ MARKET_RISK_KNOWLEDGE = {
                 "default_yield_t_ha": 18.0,
                 "price_eur_t": 85.0,
                 "input_cost_eur_ha": 240.0,
-                "justification": "Tubercules enfouis protégés des vents cycloniques. Faibles coûts d'intrants et sécurité alimentaire garantie.",
+                "justification": "Tubercules enfouis moins exposés aux vents cycloniques. Faibles coûts d'intrants et contribution possible à la sécurité alimentaire, sans garantie de rendement.",
                 "safer_alternative": None
             },
             "Cacaoyer": {

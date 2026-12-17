@@ -27,12 +27,12 @@ def build_knowledge_base():
          "Je fonctionne à pleine capacité, connecté aux satellites climatiques NASA POWER et aux données mondiales SoilGrids ! Comment puis-je aider votre exploitation aujourd'hui ?",
          ["status", "health", "how are you", "ca va"]),
         ("Who are you?", ["Qui es-tu ?", "What is TerraLux AI?", "Présente-toi", "What are you?"], 
-         "I am TerraLux AI, a sovereign agricultural decision-support agent designed to certify parcel resilience, optimize crop rotations, and calculate yields using real-time spatial data.", 
-         "Je suis TerraLux AI, un agent souverain d'aide à la décision agricole conçu pour certifier la résilience des parcelles, optimiser les rotations et calculer les rendements à partir de données spatiales temps réel.",
+         "I am TerraLux AI, an agronomic decision-support assistant that uses public spatial and soil data, crop rules, and clearly labeled internal estimates. It does not certify financial, legal, or carbon status.",
+         "Je suis TerraLux AI, un assistant d'aide à la décision agronomique qui utilise des données publiques spatiales et pédologiques, des règles de culture et des estimations internes clairement étiquetées. Il ne délivre aucune certification financière, juridique ou carbone.",
          ["identity", "who are you", "qui es tu", "presentation"]),
         ("What can you do?", ["Que fais-tu ?", "What are your features?", "Quelles sont tes fonctionnalités ?"], 
-         "I analyze soil properties (pH, organic carbon, CEC), evaluate 30-year historical and 7-day forecast weather, recommend resilient crops, diagnose crop diseases via leaf photos, and certify parcels with a Resilience Passport.", 
-         "J'analyse les propriétés du sol (pH, carbone organique, CEC), évalue la météo historique sur 30 ans et les prévisions à 7 jours, recommande des cultures résilientes, diagnostique les maladies foliaires par photo et certifie les parcelles avec le Passeport de Résilience.",
+         "I analyze soil properties (pH, organic carbon, CEC), compare recent weather references with short forecasts, suggest suitable crops, provide rule-based disease-risk notes from leaf or soil photos, and produce an internal resilience summary.",
+         "J'analyse les propriétés du sol (pH, carbone organique, CEC), compare la référence météorologique récente aux prévisions courtes, suggère des cultures adaptées, fournit des notes de risque maladie fondées sur des règles à partir de photos de feuilles ou de sol, et produit un résumé interne de résilience.",
          ["capabilities", "features", "que fais tu", "what can you do"]),
         ("What languages do you speak?", ["Quelles langues parles-tu ?", "Inona ny fiteny hainao?", "Parles-tu français ?"], 
          "I natively support English, French, and Malagasy across the entire platform and conversation interface.", 
@@ -107,11 +107,11 @@ def build_knowledge_base():
          ["name", "meaning", "etymology", "terralux"]),
         ("How often is satellite data updated?", ["À quelle fréquence les données satellites sont-elles mises à jour ?"], 
          "NASA POWER weather data is refreshed daily, NASA GIBS satellite imagery is updated every 24-48 hours, and SoilGrids pedological profiles reflect verified soil reference layers.", 
-         "Les données météo NASA POWER sont actualisées quotidiennement, les images satellite NASA GIBS toutes les 24 à 48 heures, et les profils SoilGrids reflètent les couches pédo-climatiques certifiées.",
+         "Les données météo NASA POWER sont actualisées quotidiennement, les images satellite NASA GIBS toutes les 24 à 48 heures, et les profils SoilGrids proviennent de couches pédologiques de référence publiées.",
          ["refresh", "satellite", "frequency", "mise a jour"]),
         ("What is your mission?", ["Quelle est votre mission ?"], 
-         "Our mission is to build a sovereign bridge between agronomic science, space technology, and sustainable finance to secure food systems in Europe and Africa.", 
-         "Notre mission est de bâtir un pont souverain entre la science agronomique, les technologies spatiales et la finance durable pour sécuriser les systèmes alimentaires en Europe et en Afrique.",
+         "Our mission is to connect agronomic science, public spatial data, and transparent advisory tools to support more resilient farm decisions in Europe and Africa.",
+         "Notre mission est de relier la science agronomique, les données spatiales publiques et des outils d'aide transparents pour soutenir des décisions agricoles plus résilientes en Europe et en Afrique.",
          ["mission", "vision", "objectifs"])
     ]
     for j, (q, variants, ans_en, ans_fr, kws) in enumerate(additional_convs):
@@ -160,12 +160,12 @@ def build_knowledge_base():
          "Rendez-vous dans 'Portefeuille de parcelles' et cliquez sur '+ Nouvelle parcelle'. Choisissez votre commune dans le menu déroulant ou cliquez sur 'Utiliser ma position GPS', puis dessinez votre champ sur la carte satellite NASA pour calculer la surface automatiquement.",
          ["add parcel", "creer parcelle", "nouveau champ", "draw"]),
         ("What is the Resilience Passport?", ["C'est quoi le Passeport de Résilience ?", "Explain Resilience Passport"],
-         "The Resilience Passport is an immutable cryptographic digital certificate that synthesizes soil health, historical climate resilience (30 years), and agro-ecological diversity into a score out of 100, verified for green loans.",
-         "Le Passeport de Résilience est un certificat numérique infalsifiable qui synthétise la santé du sol, la résilience climatique sur 30 ans et la diversité agro-écologique en un score sur 100 pour faciliter l'accès au crédit vert.",
-         ["passport", "passeport", "resilience", "certificate", "score"]),
+         "The internal Resilience Passport summarizes soil health, recent climate reference data, water risk, and foliar observations into a score out of 100. It is an internal advisory document with a SHA-256 integrity seal; it is not a bank, insurer, government, or carbon certificate.",
+         "Le Passeport interne de Résilience synthétise la santé du sol, la référence climatique récente, le risque hydrique et les observations foliaires en un score sur 100. C'est un document d'aide interne avec sceau d'intégrité SHA-256 ; ce n'est pas un certificat bancaire, assureur, public ou carbone.",
+         ["passport", "passeport", "resilience", "score"]),
         ("How do I read my resilience score?", ["Comment lire mon score ?", "What does the score mean?"],
-         "The score ranges from 0 to 100: Above 75 is 'Excellente résilience' (eligible for green credit), 50-74 is 'Résilience modérée' (recommendations provided), and below 50 indicates high vulnerability to climate shocks.",
-         "Le score va de 0 à 100 : Au-dessus de 75, 'Excellente résilience' (éligible aux prêts verts) ; 50-74, 'Résilience modérée' (actions correctives) ; en-dessous de 50, vulnérabilité élevée face aux chocs climatiques.",
+         "The score ranges from 0 to 100: above 75 indicates a strong internal profile, 50-74 a moderate profile, and below 50 a profile needing improvements. These bands do not grant credit, insurance, or carbon eligibility.",
+         "Le score va de 0 à 100 : au-dessus de 75, profil interne solide ; 50-74, profil modéré ; en-dessous de 50, profil nécessitant des actions correctives. Ces bandes n'ouvrent droit à aucun crédit, contrat d'assurance ou éligibilité carbone.",
          ["score", "interpretation", "bareme", "resilience score"]),
         ("How does the GPS button work?", ["Comment fonctionne le bouton GPS ?", "Utiliser ma position GPS"],
          "Clicking 'Use my current GPS position' queries your device's geolocation sensor, centers the interactive map directly on your coordinates, and pins your exact latitude and longitude.",
@@ -192,8 +192,8 @@ def build_knowledge_base():
          "Accédez à la page 'Paramètres' (Settings) et choisissez votre langue : English (par défaut), Français ou Malagasy. Toute l'application basculera instantanément.",
          ["language", "langue", "settings", "parametres", "anglais", "francais", "malagasy"]),
         ("How do I export my parcel report?", ["Comment télécharger le rapport ?", "Download PDF"],
-         "On the Parcel Details or Resilience Passport page, click 'Télécharger le Passeport PDF'. A formatted official certificate will be generated for your bank or cooperative.",
-         "Sur la page de la parcelle ou du Passeport de Résilience, cliquez sur 'Télécharger le Passeport PDF' pour obtenir une attestation officielle prête pour votre banque ou coopérative.",
+         "On the Parcel Details or Resilience Passport page, click the internal PDF export button. The PDF summarizes the parcel data and carries a SHA-256 integrity seal; it is not a bank, insurance, or carbon certificate.",
+         "Sur la page de la parcelle ou du Passeport de Résilience, cliquez sur l'export PDF interne. Le PDF résume les données de la parcelle et porte un sceau d'intégrité SHA-256 ; ce n'est pas un certificat bancaire, assureur ou carbone.",
          ["export", "download", "pdf", "telecharger", "rapport"])
     ]
     for q, variants, ans_en, ans_fr, kws in tool_faqs:
@@ -210,7 +210,7 @@ def build_knowledge_base():
         
     tool_subtopics = [
         ("soil indicators", "How are soil indicators calculated?", "Soil indicators are computed from ISRIC SoilGrids 250m layers for organic carbon, CEC, pH, and sand/silt/clay texture at 0-30cm depths.", "Les indicateurs de sol sont calculés à partir des couches ISRIC SoilGrids 250m (carbone organique, CEC, pH, texture) à 0-30 cm de profondeur."),
-        ("weather updates", "Where do weather forecasts come from?", "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.", "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER."),
+        ("weather updates", "Where do weather forecasts come from?", "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.", "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales."),
         ("crop ranking", "How is the Top 3 crop recommendation computed?", "Our engine matches soil pH, texture, annual rainfall, and temperature ranges against FAO ECOCROP profiles, adjusted for market margin and rotation safety.", "Notre moteur croise le pH, la texture, les pluies et températures avec les fiches FAO ECOCROP, ajustées par la marge brute et les règles de rotation."),
         ("disease alerts", "How do disease alerts work?", "When temperature and relative humidity remain in high-risk zones for multiple consecutive days, TerraLux raises an automated preventive alert.", "Lorsque la température et l'humidité relative restent en zone critique plusieurs jours consécutifs, TerraLux déclenche une alerte préventive."),
         ("rotation history", "How do I log crop history?", "In Parcel Details, click 'Rotation & History' to register past harvests and prevent monoculture soil fatigue.", "Dans les détails de la parcelle, accédez à 'Rotation & Historique' pour consigner les récoltes passées et prévenir la fatigue des sols."),
@@ -218,7 +218,7 @@ def build_knowledge_base():
         ("inflation risk", "What does market risk mean?", "It evaluates price volatility and input cost inflation (such as the +35% nitrogen fertilizer surge in Europe or local grain price shifts in Madagascar).", "Il mesure la volatilité des cours et la hausse du coût des intrants (ex: +35% sur les engrais azotés au Luxembourg ou fluctuation du riz à Madagascar)."),
         ("cyclone risk", "How is cyclone threat detected?", "For Madagascar parcels, we monitor tropical depressions from NOAA and Meteo Madagascar between November and April.", "Pour Madagascar, nous surveillons les dépressions et trajectoires cycloniques de NOAA et Météo Madagascar entre novembre et avril."),
         ("carbon sequestration", "Can I measure soil carbon?", "Yes, our Soil Organic Carbon (SOC) indicator tracks carbon stocks in g/kg of topsoil.", "Oui, l'indicateur Carbone Organique du Sol (SOC) mesure le stock de carbone en g/kg de terre arable."),
-        ("bank certification", "Can this passport be used for agricultural loans?", "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.", "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.")
+        ("loan eligibility", "Can this passport be used for agricultural loans?", "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.", "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.")
     ]
     while len(kb) < 150:
         idx = len(kb) - 50 + 1

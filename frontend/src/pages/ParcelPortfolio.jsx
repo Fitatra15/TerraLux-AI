@@ -235,7 +235,7 @@ export default function ParcelPortfolio() {
               Own or manage agricultural acreage?
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 font-light max-w-2xl">
-              Pin your land coordinates or draw parcel polygons to generate instant satellite audits, yield projections, and certified Resilience Passports.
+              Pin your land coordinates or draw parcel polygons to generate satellite-supported soil notes, indicative yield ranges, and an internal resilience assessment passport.
             </p>
           </div>
           <button
@@ -346,7 +346,7 @@ export default function ParcelPortfolio() {
                         Resilience Score
                       </div>
                       <div className="text-sm font-semibold text-white">
-                        {score >= 80 ? 'Grade AAA Strong' : score >= 70 ? 'Grade AA Eligible' : 'Grade A Transition'}
+                        {score >= 80 ? 'Internal band AAA — strong profile' : score >= 70 ? 'Internal band AA — moderate profile' : 'Internal band A — follow-up profile'}
                       </div>
                       <div className="text-[11px] text-emerald-400/80 font-mono flex items-center gap-1">
                         <Satellite className="w-3 h-3" />

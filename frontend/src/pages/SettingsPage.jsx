@@ -165,7 +165,7 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                 <span className="text-[10px] font-mono text-slate-400 uppercase">Audit Trail Ledger</span>
-                <div className="text-xs font-mono text-emerald-300 font-bold">SHA-256 Merkle Certified</div>
+                <div className="text-xs font-mono text-emerald-300 font-bold">SHA-256 internal integrity seal</div>
               </div>
               <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                 <span className="text-[10px] font-mono text-slate-400 uppercase">Data Sovereignty Target</span>

@@ -51,9 +51,9 @@
       "Présente-toi",
       "What are you?"
     ],
-    "answer": "I am TerraLux AI, a sovereign agricultural decision-support agent designed to certify parcel resilience, optimize crop rotations, and calculate yields using real-time spatial data.",
-    "answer_en": "I am TerraLux AI, a sovereign agricultural decision-support agent designed to certify parcel resilience, optimize crop rotations, and calculate yields using real-time spatial data.",
-    "answer_fr": "Je suis TerraLux AI, un agent souverain d'aide à la décision agricole conçu pour certifier la résilience des parcelles, optimiser les rotations et calculer les rendements à partir de données spatiales temps réel.",
+    "answer": "I am TerraLux AI, an agronomic decision-support assistant that uses public spatial and soil data, crop rules, and clearly labeled internal estimates. It does not certify financial, legal, or carbon status.",
+    "answer_en": "I am TerraLux AI, an agronomic decision-support assistant that uses public spatial and soil data, crop rules, and clearly labeled internal estimates. It does not certify financial, legal, or carbon status.",
+    "answer_fr": "Je suis TerraLux AI, un assistant d'aide à la décision agronomique qui utilise des données publiques spatiales et pédologiques, des règles de culture et des estimations internes clairement étiquetées. Il ne délivre aucune certification financière, juridique ou carbone.",
     "keywords": [
       "identity",
       "who are you",
@@ -70,9 +70,9 @@
       "What are your features?",
       "Quelles sont tes fonctionnalités ?"
     ],
-    "answer": "I analyze soil properties (pH, organic carbon, CEC), evaluate 30-year historical and 7-day forecast weather, recommend resilient crops, diagnose crop diseases via leaf photos, and certify parcels with a Resilience Passport.",
-    "answer_en": "I analyze soil properties (pH, organic carbon, CEC), evaluate 30-year historical and 7-day forecast weather, recommend resilient crops, diagnose crop diseases via leaf photos, and certify parcels with a Resilience Passport.",
-    "answer_fr": "J'analyse les propriétés du sol (pH, carbone organique, CEC), évalue la météo historique sur 30 ans et les prévisions à 7 jours, recommande des cultures résilientes, diagnostique les maladies foliaires par photo et certifie les parcelles avec le Passeport de Résilience.",
+    "answer": "I analyze soil properties (pH, organic carbon, CEC), compare recent weather references with short forecasts, suggest suitable crops, provide rule-based disease-risk notes from leaf or soil photos, and produce an internal resilience summary.",
+    "answer_en": "I analyze soil properties (pH, organic carbon, CEC), compare recent weather references with short forecasts, suggest suitable crops, provide rule-based disease-risk notes from leaf or soil photos, and produce an internal resilience summary.",
+    "answer_fr": "J'analyse les propriétés du sol (pH, carbone organique, CEC), compare la référence météorologique récente aux prévisions courtes, suggère des cultures adaptées, fournit des notes de risque maladie fondées sur des règles à partir de photos de feuilles ou de sol, et produit un résumé interne de résilience.",
     "keywords": [
       "capabilities",
       "features",
@@ -346,7 +346,7 @@
     ],
     "answer": "NASA POWER weather data is refreshed daily, NASA GIBS satellite imagery is updated every 24-48 hours, and SoilGrids pedological profiles reflect verified soil reference layers.",
     "answer_en": "NASA POWER weather data is refreshed daily, NASA GIBS satellite imagery is updated every 24-48 hours, and SoilGrids pedological profiles reflect verified soil reference layers.",
-    "answer_fr": "Les données météo NASA POWER sont actualisées quotidiennement, les images satellite NASA GIBS toutes les 24 à 48 heures, et les profils SoilGrids reflètent les couches pédo-climatiques certifiées.",
+    "answer_fr": "Les données météo NASA POWER sont actualisées quotidiennement, les images satellite NASA GIBS toutes les 24 à 48 heures, et les profils SoilGrids proviennent de couches pédologiques de référence publiées.",
     "keywords": [
       "refresh",
       "satellite",
@@ -361,9 +361,9 @@
     "variants": [
       "Quelle est votre mission ?"
     ],
-    "answer": "Our mission is to build a sovereign bridge between agronomic science, space technology, and sustainable finance to secure food systems in Europe and Africa.",
-    "answer_en": "Our mission is to build a sovereign bridge between agronomic science, space technology, and sustainable finance to secure food systems in Europe and Africa.",
-    "answer_fr": "Notre mission est de bâtir un pont souverain entre la science agronomique, les technologies spatiales et la finance durable pour sécuriser les systèmes alimentaires en Europe et en Afrique.",
+    "answer": "Our mission is to connect agronomic science, public spatial data, and transparent advisory tools to support more resilient farm decisions in Europe and Africa.",
+    "answer_en": "Our mission is to connect agronomic science, public spatial data, and transparent advisory tools to support more resilient farm decisions in Europe and Africa.",
+    "answer_fr": "Notre mission est de relier la science agronomique, les données spatiales publiques et des outils d'aide transparents pour soutenir des décisions agricoles plus résilientes en Europe et en Afrique.",
     "keywords": [
       "mission",
       "vision",
@@ -907,14 +907,13 @@
       "C'est quoi le Passeport de Résilience ?",
       "Explain Resilience Passport"
     ],
-    "answer": "The Resilience Passport is an immutable cryptographic digital certificate that synthesizes soil health, historical climate resilience (30 years), and agro-ecological diversity into a score out of 100, verified for green loans.",
-    "answer_en": "The Resilience Passport is an immutable cryptographic digital certificate that synthesizes soil health, historical climate resilience (30 years), and agro-ecological diversity into a score out of 100, verified for green loans.",
-    "answer_fr": "Le Passeport de Résilience est un certificat numérique infalsifiable qui synthétise la santé du sol, la résilience climatique sur 30 ans et la diversité agro-écologique en un score sur 100 pour faciliter l'accès au crédit vert.",
+    "answer": "The internal Resilience Passport summarizes soil health, recent climate reference data, water risk, and foliar observations into a score out of 100. It is an internal advisory document with a SHA-256 integrity seal; it is not a bank, insurer, government, or carbon certificate.",
+    "answer_en": "The internal Resilience Passport summarizes soil health, recent climate reference data, water risk, and foliar observations into a score out of 100. It is an internal advisory document with a SHA-256 integrity seal; it is not a bank, insurer, government, or carbon certificate.",
+    "answer_fr": "Le Passeport interne de Résilience synthétise la santé du sol, la référence climatique récente, le risque hydrique et les observations foliaires en un score sur 100. C'est un document d'aide interne avec sceau d'intégrité SHA-256 ; ce n'est pas un certificat bancaire, assureur, public ou carbone.",
     "keywords": [
       "passport",
       "passeport",
       "resilience",
-      "certificate",
       "score"
     ]
   },
@@ -926,9 +925,9 @@
       "Comment lire mon score ?",
       "What does the score mean?"
     ],
-    "answer": "The score ranges from 0 to 100: Above 75 is 'Excellente résilience' (eligible for green credit), 50-74 is 'Résilience modérée' (recommendations provided), and below 50 indicates high vulnerability to climate shocks.",
-    "answer_en": "The score ranges from 0 to 100: Above 75 is 'Excellente résilience' (eligible for green credit), 50-74 is 'Résilience modérée' (recommendations provided), and below 50 indicates high vulnerability to climate shocks.",
-    "answer_fr": "Le score va de 0 à 100 : Au-dessus de 75, 'Excellente résilience' (éligible aux prêts verts) ; 50-74, 'Résilience modérée' (actions correctives) ; en-dessous de 50, vulnérabilité élevée face aux chocs climatiques.",
+    "answer": "The score ranges from 0 to 100: above 75 indicates a strong internal profile, 50-74 a moderate profile, and below 50 a profile needing improvements. These bands do not grant credit, insurance, or carbon eligibility.",
+    "answer_en": "The score ranges from 0 to 100: above 75 indicates a strong internal profile, 50-74 a moderate profile, and below 50 a profile needing improvements. These bands do not grant credit, insurance, or carbon eligibility.",
+    "answer_fr": "Le score va de 0 à 100 : au-dessus de 75, profil interne solide ; 50-74, profil modéré ; en-dessous de 50, profil nécessitant des actions correctives. Ces bandes n'ouvrent droit à aucun crédit, contrat d'assurance ou éligibilité carbone.",
     "keywords": [
       "score",
       "interpretation",
@@ -1062,9 +1061,9 @@
       "Comment télécharger le rapport ?",
       "Download PDF"
     ],
-    "answer": "On the Parcel Details or Resilience Passport page, click 'Télécharger le Passeport PDF'. A formatted official certificate will be generated for your bank or cooperative.",
-    "answer_en": "On the Parcel Details or Resilience Passport page, click 'Télécharger le Passeport PDF'. A formatted official certificate will be generated for your bank or cooperative.",
-    "answer_fr": "Sur la page de la parcelle ou du Passeport de Résilience, cliquez sur 'Télécharger le Passeport PDF' pour obtenir une attestation officielle prête pour votre banque ou coopérative.",
+    "answer": "On the Parcel Details or Resilience Passport page, click the internal PDF export button. The PDF summarizes the parcel data and carries a SHA-256 integrity seal; it is not a bank, insurance, or carbon certificate.",
+    "answer_en": "On the Parcel Details or Resilience Passport page, click the internal PDF export button. The PDF summarizes the parcel data and carries a SHA-256 integrity seal; it is not a bank, insurance, or carbon certificate.",
+    "answer_fr": "Sur la page de la parcelle ou du Passeport de Résilience, cliquez sur l'export PDF interne. Le PDF résume les données de la parcelle et porte un sceau d'intégrité SHA-256 ; ce n'est pas un certificat bancaire, assureur ou carbone.",
     "keywords": [
       "export",
       "download",
@@ -1099,9 +1098,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -1240,14 +1239,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 20)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -1279,9 +1278,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -1420,14 +1419,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 30)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -1459,9 +1458,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -1600,14 +1599,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 40)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -1639,9 +1638,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -1780,14 +1779,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 50)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -1819,9 +1818,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -1960,14 +1959,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 60)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -1999,9 +1998,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -2140,14 +2139,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 70)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -2179,9 +2178,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -2320,14 +2319,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 80)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -2359,9 +2358,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -2500,14 +2499,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 90)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"
@@ -2539,9 +2538,9 @@
       "Details about weather updates",
       "Operating weather updates"
     ],
-    "answer": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_en": "We combine Open-Meteo operational weather models with 30-year historical climate baselines from NASA POWER.",
-    "answer_fr": "Nous combinons les prévisions haute résolution Open-Meteo avec les normales climatiques sur 30 ans de NASA POWER.",
+    "answer": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_en": "We combine Open-Meteo short forecasts (capped at 16 days) with a recent 12-month NASA POWER reference for local conditions.",
+    "answer_fr": "Nous combinons les prévisions Open-Meteo (limitées à 16 jours) avec une référence NASA POWER sur 12 mois récents pour les conditions locales.",
     "keywords": [
       "weather updates",
       "tool",
@@ -2680,14 +2679,14 @@
     "category": "tool_operation",
     "question": "Can this passport be used for agricultural loans? (Step 100)",
     "variants": [
-      "Details about bank certification",
-      "Operating bank certification"
+      "Details about loan eligibility",
+      "Operating loan eligibility"
     ],
-    "answer": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_en": "Yes, the Resilience Passport meets European CSRD / green taxonomy standards and African microfinance resilience criteria.",
-    "answer_fr": "Oui, le Passeport de Résilience est aligné sur les critères de taxonomie verte européenne et sur les standards de microfinance résiliente.",
+    "answer": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_en": "It can be shared as an internal agronomic summary, but TerraLux does not approve loans, CSRD status, green taxonomy eligibility, insurance, or carbon credits. Each lender or regulator performs its own independent assessment.",
+    "answer_fr": "Il peut être transmis comme résumé agronomique interne, mais TerraLux n'approuve aucun prêt, statut CSRD, éligibilité taxonomique verte, assurance ou crédit carbone. Chaque financeur ou autorité réalise sa propre évaluation indépendante.",
     "keywords": [
-      "bank certification",
+      "loan eligibility",
       "tool",
       "operation",
       "guide"

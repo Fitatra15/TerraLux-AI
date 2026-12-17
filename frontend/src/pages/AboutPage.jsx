@@ -17,7 +17,7 @@ export default function AboutPage() {
         <div className="space-y-4 pb-8 border-b border-white/10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
             <Info className="w-3.5 h-3.5" />
-            <span>Sovereign Agronomic Mission</span>
+            <span>Agronomic decision-support mission</span>
           </div>
           <div className="pt-2">
             <Logo variant="dark" size="lg" />
@@ -53,7 +53,7 @@ export default function AboutPage() {
             </div>
             <div>
               <h2 className="text-xl font-serif font-bold text-white">{t('about.team_title')}</h2>
-              <p className="text-xs font-mono text-emerald-400">Founders & Sovereign Agronomy Engineers</p>
+              <p className="text-xs font-mono text-emerald-400">Founders & Agronomy Engineers</p>
             </div>
           </div>
           <p className="text-sm text-slate-300 leading-relaxed font-light">

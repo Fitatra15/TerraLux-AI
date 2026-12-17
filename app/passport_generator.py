@@ -83,13 +83,13 @@ def calculate_passport_metrics(parcel_id: str, db: Session) -> Tuple[Dict[str, f
         1
     )
 
-    # Attribution du Grade Financier Bancable
+    # Bande de score interne (aucune certification bancaire ou assureur)
     if global_score >= 85.0:
-        grade = "AAA" # Résilience Maximale — Actif vert éligible taux bonifié
+        grade = "AAA" # Profil interne à haute résilience — à valider par un tiers
     elif global_score >= 70.0:
-        grade = "AA"  # Résilience Élevée — Éligible assurance standard
+        grade = "AA"  # Profil interne résilient — expertise externe recommandée
     elif global_score >= 55.0:
-        grade = "A"   # Résilience Modérée — Plan d'amendement recommandé
+        grade = "A"   # Profil interne modéré — plan d'amendement recommandé
     else:
         grade = "B"   # Vulnérabilité Élevée — Régénération requise
 
@@ -365,8 +365,8 @@ def generate_passport_pdf(
     security_text = (
         f"<b>AUTHENTIFICATION ET INTÉGRITÉ SOUVERAINE</b><br/>"
         f"Empreinte SHA-256 : <font size=7 color='#1a4d2e'><b>{content_hash}</b></font><br/>"
-        f"Moteur de certification : TerraLux AI Rules-v2 • Cadre légal spatial et souveraineté des données.<br/>"
-        f"Scannez ce QR Code pour vérifier instantanément la validité sur le registre officiel."
+        f"Moteur de score interne : TerraLux AI Rules-v2 • Le sceau SHA-256 prouve l'intégrité du document, pas une certification externe.<br/>"
+        f"Scannez ce QR Code pour vérifier l'empreinte d'intégrité interne ; une banque, une assurance ou un registre carbone exige sa propre audit."
     )
     security_data = [
         [qr_flowable, Paragraph(security_text, body_style)]

@@ -1,6 +1,8 @@
 # Dossier de Candidature — Programme EIP-AGRI Bottom-Up
 ## Ministère de l'Agriculture, de l'Alimentation et de la Viticulture du Grand-Duché de Luxembourg
 
+> **Note de limites (draft de travail) :** ce document décrit une ambition de recherche-développement. Les scores, passesports et estimations TerraLux actuels sont des aides internes à la décision : ils ne constituent pas une certification bancaire, assureur, carbone ou publique. Tout taux bonifié, prêt, financement ou conforme taxonomique exige une instruction indépendante par la banque, l'assureur, l'instance verte et les experts tiers concernés.
+
 ---
 
 ### 1. Fiche Synthétique du Projet
@@ -23,16 +25,16 @@
 Le Luxembourg importe près de **95 % de sa consommation de fruits et légumes** et fait face à des cycles de sécheresse printanière et estivale sans précédent. Les exploitations céréalières et polycoles ont besoin d'outils d'adaptation capables d'anticiper les défaillances hydriques sans dépendre de solutions technologiques opaques ou d'hyperscalers extra-européens (Cloud Act).
 
 #### 2.2 La réciprocité transnationale avec la Région Diana (Madagascar)
-Madagascar subit des chocs climatiques extrêmes (cyclones tropicaux, érosion accélérée). En appliquant un moteur unique aux deux géographies sans altération algorithmique, le Luxembourg se positionne comme **le leader mondial de l'infrastructure de confiance et de certification agro-climatique**.
+Madagascar subit des chocs climatiques extrêmes (cyclones tropicaux, érosion accélérée). En appliquant un moteur unique aux deux géographies sans altération algorithmique, le Luxembourg peut tester une infrastructure transparente d'aide à la décision agro-climatique, sans prétendre à une certification internationale.
 
 ---
 
 ### 3. Les Trois Innovations Technologiques de Rupture
 
-#### Innovation I1 : Le Passeport de Résilience Agricole (Actif Financier Bancable)
-- **Positionnement :** "Hydrosat vend de la donnée thermique spatiale brute. TerraLux vend la certification auditable qui la rend bancable."
-- **Fonctionnement :** Évalue 4 piliers agro-écologiques (Sols multi-profondeurs 35%, Stabilité climatique NASA 30 ans, Sécurité hydrique 20%, Défense sanitaire 15%). Attribue un grade d'investissement (AAA, AA, A, B) avec sceau cryptographique SHA-256 et QR Code de vérification publique.
-- **Impact financier :** Permet aux banques luxembourgeoises (BGL BNP Paribas, Spuerkeess) et aux fonds (Luxembourg Future Fund) d'octroyer des taux bonifiés et de certifier les portefeuilles agricoles conformes à la Taxonomie Verte Européenne.
+#### Innovation I1 : Le Passeport interne de Résilience Agricole (aide à l'instruction, non un actif bancable)
+- **Positionnement :** TerraLux produit un dossier agronomique lisible (sol, climat, eau, état sanitaire) pour appuyer la discussion avec des conseillers ; il ne délivre pas de certification bancaire.
+- **Fonctionnement :** Évalue 4 piliers agro-écologiques (Sols multi-profondeurs 35%, référence climatique récente NASA 30%, Sécurité hydrique 20%, Défense sanitaire 15%). Il produit une bande interne (AAA, AA, A, B, B−) avec sceau d'intégrité SHA-256 et QR de contrôle d'intégrité documentaire.
+- **Impact financier potentiel (à vérifier par les financeurs) :** le dossier peut être transmis à une banque, un assureur ou un fonds, mais ces derniers conservent leur propre analyse de risque. Aucun taux bonifié, prêt ou label taxonomique vert n'est garanti par l'application.
 
 #### Innovation I2 : Le Jumeau de Rupture Territorial
 - **Positionnement :** "Les outils conventionnels suggèrent ce qu'il faut planter. TerraLux prédit où le système va échouer, et quand."
