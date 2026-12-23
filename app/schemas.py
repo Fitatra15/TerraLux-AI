@@ -137,6 +137,7 @@ class RecommendationResponse(BaseModel):
     parcel_id: str
     top3: List[CropRecommendationItem]
     engine_version: str = "rules-v1"
+    provenance: Optional[Dict[str, Any]] = None
 
 # --- Events ---
 class EventOut(BaseModel):
@@ -162,6 +163,7 @@ class SoilProfileResponse(BaseModel):
     properties: Dict[str, SoilPropertyItem]
     deficiencies: List[str]
     interpretation: str
+    provenance: Optional[Dict[str, Any]] = None
 
 # --- Diseases ---
 class DiseaseRiskOut(BaseModel):

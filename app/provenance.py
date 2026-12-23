@@ -432,6 +432,150 @@ def build_rupture_simulation_provenance(sim_payload: Dict[str, Any]) -> Dict[str
     ).model_dump()
 
 
+def build_soil_profile_provenance(soil_payload: Dict[str, Any], *, has_db_profile: bool, depths_present: List[str]) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/parcels/{id}/soil.
+    Always ESTIMATED: even stored SoilGrids v2.0 maps are model predictions, never lab samples.
+    When no DB row exists, regional fallback defaults are explicitly disclosed.
+    """
+    if has_db_profile:
+        source = "ISRIC SoilGrids v2.0 stored profile (CC BY 4.0)"
+        uncertainty = "Digital soil mapping model estimate (250 m raster); not a laboratory soil test for this parcel."
+        limitations = [
+            "Confirm pH, organic carbon, and nitrogen with physical lab analysis before major amendments.",
+            "Missing deeper horizons use scaled approximations of the surface layer.",
+        ]
+    else:
+        source = "TerraLux regional soil fallback defaults (no parcel-specific SoilGrids profile stored)"
+        uncertainty = "High uncertainty: generic regional defaults used because no parcel soil record is stored in the database."
+        limitations = [
+            "Values are regional fallback defaults, not parcel-level SoilGrids queries or lab measurements.",
+            "Physical soil sampling or live SoilGrids ingestion is required before agronomic decisions.",
+        ]
+    return build_provenance(
+        source=source,
+        status=DataStatus.ESTIMATED,
+        acquired_at=None,
+        method="weighted_multi_depth_soil_richness_index",
+        resolution="250 m raster grid (0-30 cm)" if has_db_profile else "Regional default (country-level fallback)",
+        geographic_coverage=str(soil_payload.get("wrb_class") or "Unknown soil class"),
+        uncertainty=uncertainty,
+        limitations=limitations,
+        model_or_method_version="soil_intelligence-v1",
+        reproducibility={
+            "has_db_profile": has_db_profile,
+            "depths_present": list(depths_present),
+            "weights": {"0-5cm": 0.50, "5-15cm": 0.30, "15-30cm": 0.20},
+        },
+    ).model_dump()
+
+
+def build_recommendation_provenance(parcel_id: str, engine_version: str, top3_count: int) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/parcels/{id}/recommendation.
+    Always ESTIMATED: combines multiple sources (FAO ECOCROP + NASA POWER + SoilGrids/defaults)
+    inside a weighted rule engine. Never marks the composite output as REAL.
+    """
+    return build_provenance(
+        source="Weighted rule engine combining FAO ECOCROP, NASA POWER, and ISRIC SoilGrids (or defaults)",
+        status=DataStatus.ESTIMATED,
+        acquired_at=None,
+        method="weighted_agronomic_suitability_scoring",
+        resolution="Parcel level (point coordinates)",
+        geographic_coverage="Single registered parcel",
+        uncertainty="Local demo backtest Top-3 = 91.7% on 24 rows (Top-1 = 20.8%); not a statistically validated production guarantee.",
+        limitations=[
+            "Composite ranking combines heterogeneous inputs of differing provenance (external climate, estimated soil, static crop thresholds).",
+            "Trial priority ranking only — never guarantees yield or profitability.",
+        ],
+        model_or_method_version=engine_version,
+        reproducibility={
+            "parcel_id": parcel_id,
+            "engine_version": engine_version,
+            "top_n_returned": top3_count,
+            "component_sources": ["NASA POWER", "ISRIC SoilGrids (or regional default)", "FAO ECOCROP"],
+        },
+    ).model_dump()
+
+
+def build_economics_provenance(econ_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/parcels/{id}/economics.
+    Always ESTIMATED: uses static 2025-2026 indicative price bands and fixed EUR/MGA FX rate.
+    """
+    country = econ_payload.get("country")
+    ref_date = econ_payload.get("price_reference_date")
+    return build_provenance(
+        source="TerraLux 2025-2026 indicative reference catalog (Statec/ASTA, INSTAT/DRAE references)",
+        status=DataStatus.ESTIMATED,
+        acquired_at=None,
+        method="static_price_band_margin_calculation",
+        resolution="Country/crop reference scaled by registered parcel area",
+        geographic_coverage=str(country) if country else None,
+        uncertainty="Indicative ±15% price band and fixed FX rate (EUR_TO_MGA=5000); not live commodity quotations.",
+        limitations=[
+            "Excludes taxes, insurance, transport, storage losses, quality grades, and FX fluctuations.",
+            "Confirm current local market prices before any financial or commercial commitment.",
+            f"Reference period: {ref_date or 'unspecified'}.",
+        ],
+        model_or_method_version="economics-v1",
+        reproducibility={
+            "price_reference_date": ref_date,
+            "currency": econ_payload.get("currency"),
+            "area_ha": econ_payload.get("area_ha"),
+            "prices_are_internal_estimate": True,
+        },
+    ).model_dump()
+
+
+def build_dynamic_restoration_provenance(plan_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/restoration/plan (dynamic engine).
+    Always ESTIMATED: mixes candidate species pool with either live Tavily search
+    or internal static reference fallback. Never marks fallback snippets as live web search.
+    """
+    engine_source = str(plan_payload.get("engine_source") or "unavailable")
+    is_live_tavily = engine_source == "tavily_live_api"
+    soil_ctx = plan_payload.get("soil_context") if isinstance(plan_payload.get("soil_context"), dict) else {}
+    has_soil_db = bool(soil_ctx.get("has_db_profile", False))
+
+    if is_live_tavily:
+        source = "Tavily live web search + internal regional species pool + SoilGrids/default soil context"
+        uncertainty = "Web snippets retrieved dynamically; species ranking still uses internal compatibility heuristics."
+        limitations = [
+            "Web search snippets are not peer-reviewed planting permits.",
+            "Soil context uses regional defaults when no parcel SoilGrids profile is stored." if not has_soil_db else "SoilGrids values are 250 m model estimates, not lab samples.",
+            "Biomass/carbon figures are indicative estimates, not certified credits.",
+        ]
+    else:
+        source = "Internal static agroforestry reference fallback (Tavily live search unavailable/unconfigured)"
+        uncertainty = "Static reference snippets matched against an internal candidate list; not a live web query."
+        limitations = [
+            "Tavily API key is not configured or live web search failed; fallback reference entries were used.",
+            "Soil context uses regional defaults when no parcel SoilGrids profile is stored." if not has_soil_db else "SoilGrids values are 250 m model estimates, not lab samples.",
+            "Not certified; verify protected-species and land-tenure rules locally.",
+        ]
+
+    parcel_info = plan_payload.get("parcel") if isinstance(plan_payload.get("parcel"), dict) else {}
+    return build_provenance(
+        source=source,
+        status=DataStatus.ESTIMATED,
+        acquired_at=datetime.now(timezone.utc).isoformat() if is_live_tavily else None,
+        method="tavily_search_plus_rule_ranking" if is_live_tavily else "static_reference_fallback_plus_rule_ranking",
+        resolution="Parcel level (region/eco-zone candidate pool)",
+        geographic_coverage=str(parcel_info.get("country") or "Unspecified"),
+        uncertainty=uncertainty,
+        limitations=limitations,
+        model_or_method_version="dynamic_engine-v1",
+        reproducibility={
+            "engine_source": engine_source,
+            "live_web_search_used": is_live_tavily,
+            "has_soil_db_profile": has_soil_db,
+            "query_used": plan_payload.get("query_used"),
+        },
+    ).model_dump()
+
+
 def build_runtime_provenance_report() -> Dict[str, Any]:
     """
     Returns an honest, runtime-aware provenance report for GET /api/system/provenance.

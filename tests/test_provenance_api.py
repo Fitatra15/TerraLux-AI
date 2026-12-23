@@ -300,3 +300,73 @@ def test_provenance_badge_component_contract_english_and_accessible():
     assert "role=\"region\"" in src
     for fr_word in ("Indisponible", "Source de données", "Incertitude", "Limites"):
         assert fr_word not in src
+
+
+def test_soil_recommendation_economics_and_dynamic_restoration_provenance(user_a, user_b):
+    from app.db import SessionLocal
+    from app.models import SoilProfile
+
+    user_a_id, headers_a = user_a
+    _, headers_b = user_b
+    pid_no_soil = _create_owned_parcel(user_a_id, name="No Soil Row Parcel", country="MDG")
+    pid_with_soil = _create_owned_parcel(user_a_id, name="Stored Soil Parcel", country="LUX")
+
+    db = SessionLocal()
+    try:
+        db.add(SoilProfile(parcel_id=pid_with_soil, depth_cm="0-5cm", wrb_class="Cambisol", ph=6.5, soc=25.0, cec=20.0, nitrogen=2.1))
+        db.commit()
+    finally:
+        db.close()
+
+    # 1. /soil: auth + ownership + honest fallback disclosure vs stored SoilGrids row
+    assert client.get(f"/api/parcels/{pid_no_soil}/soil").status_code == 401
+    assert client.get(f"/api/parcels/{pid_no_soil}/soil", headers=headers_b).status_code == 403
+
+    soil_fb = client.get(f"/api/parcels/{pid_no_soil}/soil", headers=headers_a)
+    assert soil_fb.status_code == 200
+    assert soil_fb.json()["provenance"]["status"] == "ESTIMATED"
+    assert soil_fb.json()["provenance"]["reproducibility"]["has_db_profile"] is False
+    assert "fallback" in soil_fb.json()["provenance"]["source"].lower()
+
+    soil_db = client.get(f"/api/parcels/{pid_with_soil}/soil", headers=headers_a)
+    assert soil_db.status_code == 200
+    assert soil_db.json()["provenance"]["status"] == "ESTIMATED"
+    assert soil_db.json()["provenance"]["reproducibility"]["has_db_profile"] is True
+    assert "soilgrids" in soil_db.json()["provenance"]["source"].lower()
+
+    # 2. /recommendation: auth + ownership + multi-source ESTIMATED provenance
+    assert client.get(f"/api/parcels/{pid_with_soil}/recommendation").status_code == 401
+    assert client.get(f"/api/parcels/{pid_with_soil}/recommendation", headers=headers_b).status_code == 403
+    rec_resp = client.get(f"/api/parcels/{pid_with_soil}/recommendation", headers=headers_a)
+    assert rec_resp.status_code == 200
+    rec_body = rec_resp.json()
+    assert rec_body["provenance"]["status"] == "ESTIMATED"
+    assert rec_body["provenance"]["status"] != "REAL"
+    assert len(rec_body["provenance"]["reproducibility"]["component_sources"]) >= 2
+
+    # 3. /economics: auth + ownership + static estimate disclosure
+    assert client.get(f"/api/parcels/{pid_with_soil}/economics").status_code == 401
+    assert client.get(f"/api/parcels/{pid_with_soil}/economics", headers=headers_b).status_code == 403
+    econ_resp = client.get(f"/api/parcels/{pid_with_soil}/economics", headers=headers_a)
+    assert econ_resp.status_code == 200
+    econ_body = econ_resp.json()
+    assert econ_body["provenance"]["status"] == "ESTIMATED"
+    assert econ_body["provenance"]["reproducibility"]["prices_are_internal_estimate"] is True
+
+    # 4. /restoration/plan (dynamic): honest fallback disclosure when Tavily unavailable
+    assert client.get(f"/api/restoration/plan?parcel_id={pid_no_soil}").status_code == 401
+    assert client.get(f"/api/restoration/plan?parcel_id={pid_no_soil}", headers=headers_b).status_code == 403
+    rest_resp = client.get(f"/api/restoration/plan?parcel_id={pid_no_soil}", headers=headers_a)
+    assert rest_resp.status_code == 200
+    rest_body = rest_resp.json()
+    assert rest_body["provenance"]["status"] == "ESTIMATED"
+    assert rest_body["engine_source"] != "tavily_live_web_intelligence"
+    if rest_body["engine_source"] == "internal_static_reference_fallback":
+        assert "fallback" in rest_body["provenance"]["source"].lower()
+        assert rest_body["provenance"]["reproducibility"]["live_web_search_used"] is False
+
+    # 5. /restoration/plan without parcel -> UNAVAILABLE + English message
+    rest_empty = client.get("/api/restoration/plan", headers=headers_b)
+    assert rest_empty.status_code == 200
+    assert rest_empty.json()["provenance"]["status"] == "UNAVAILABLE"
+    assert rest_empty.json()["message"] == "No parcel available for this user."

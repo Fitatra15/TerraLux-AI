@@ -74,7 +74,9 @@ def get_soil_profile(parcel_id: str, db: Session) -> Dict[str, Any]:
     parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
     profiles = db.query(SoilProfile).filter(SoilProfile.parcel_id == parcel_id).all()
 
-    # Si pas encore en base, profil contextualisé par défaut
+    # If not yet stored in DB, fall back to regional defaults (disclosed explicitly via provenance)
+    has_db_profile = bool(profiles)
+    depths_present: List[str] = [str(p.depth_cm) for p in profiles if p.depth_cm]
     if not profiles:
         is_mdg = (parcel.country == "MDG") if parcel else False
         wrb = "Ferralsol rhodi-lixique" if is_mdg else "Cambisol calcaro-eutrique"
@@ -137,7 +139,8 @@ def get_soil_profile(parcel_id: str, db: Session) -> Dict[str, Any]:
             f"Excellent plant available water capacity and optimal pH ({surface_ph}) for Luxembourg cereals and legumes."
         )
 
-    return {
+    from app.provenance import build_soil_profile_provenance
+    result_payload = {
         "parcel_id": parcel_id,
         "wrb_class": wrb,
         "richness_index": richness,
@@ -169,5 +172,11 @@ def get_soil_profile(parcel_id: str, db: Session) -> Dict[str, Any]:
             }
         },
         "deficiencies": deficiencies if deficiencies else ["No major deficiency detected"],
-        "interpretation": interpretation
+        "interpretation": interpretation,
     }
+    result_payload["provenance"] = build_soil_profile_provenance(
+        result_payload,
+        has_db_profile=has_db_profile,
+        depths_present=depths_present,
+    )
+    return result_payload

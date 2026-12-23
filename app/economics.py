@@ -22,7 +22,7 @@ PRICE_REFERENCE_DATE = "2025-08–2026-07 (référence interne indicative)"
 PRICE_BAND_LOW = 0.85
 PRICE_BAND_HIGH = 1.15
 
-# Profils économiques et de risque 2025-2026 certifiés
+# Indicative 2025-2026 economic & market-risk reference profiles (not certified quotes)
 MARKET_RISK_KNOWLEDGE = {
     "LUX": {
         "inflation_context": "Luxembourg 2025-2026 : hausse des engrais azotés et intrants énergétiques de +35% (Statec / ASTA). Pression sur les marges des céréales conventionnelles.",

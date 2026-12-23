@@ -87,20 +87,33 @@
 - **Risks & Limits:** Domain gap between lab images (PlantVillage) and real field photos; Render 512 MB RAM budget requires compact quantized/small CNN (`MobileNetV3-Small`).
 
 ### 0.6 Data Provenance & Traceability
-- **Status:** `IN PROGRESS` *(core API routes and reusable English-only `ProvenanceBadge` component integrated across Weather, Disease Watch, Reforestation, Passport, and Illustrative Vegetation Chart; remaining routes & live end-to-end visual check pending)*
+- **Status:** `COMPLETED (Code & Local Validation)` / `PARTIAL (DOM tests pending)` *(all core API routes and reusable English-only `ProvenanceBadge` integrated across Weather, Soil, Recommendations, Economics, Disease Watch, Reforestation, Dynamic Restoration, Passport, Rupture Simulation, and Illustrative Vegetation Chart)*
 - **Goal:** Establish a single cross-cutting provenance and traceability contract across every data source, estimate, AI output, and simulation.
 - **Sub-missions:**
   - Audit existing `source`, `data_mode`, `engine_version`, `data_sources`, `model_info` fields — `COMPLETED`.
   - Unified `DataStatus` (`REAL`/`ESTIMATED`/`SIMULATED`/`UNAVAILABLE`) + `ProvenanceRecord` + `build_module_provenance_catalog()` — `COMPLETED`.
-  - Authenticated runtime endpoint `GET /api/system/provenance` + `provenance` metadata on `/api/weather/current`, `/api/weather/reference`, `/api/parcels/{id}/diseases`, `/api/reforestation/plan`, `/api/passport/{id}` (GET/POST), and `/api/rupture/simulate` — `COMPLETED`.
+  - Authenticated runtime endpoint `GET /api/system/provenance` + `provenance` metadata on `/api/weather/current`, `/api/weather/reference`, `/api/parcels/{id}/diseases`, `/api/reforestation/plan`, `/api/passport/{id}` (GET/POST), `/api/rupture/simulate`, `/api/parcels/{id}/soil`, `/api/parcels/{id}/recommendation`, `/api/parcels/{id}/economics`, and `/api/restoration/plan` — `COMPLETED`.
+  - Honest fallback disclosures added to `soil_intelligence.py` (`has_db_profile: false`), `dynamic_engine.py` (`internal_static_reference_fallback`), and `ReforestationPlanScreen.jsx` — `COMPLETED`.
   - Reusable accessible English `ProvenanceBadge.jsx` integrated into `ParcelDetail.jsx`, `ReforestationPlanScreen.jsx`, `ResiliencePassportScreen.jsx`, and `PastEventsScreen.jsx` (illustrative curve honestly marked `SIMULATED`) — `COMPLETED`.
-  - Remaining routes (`/parcels/{id}/soil`, `/parcels/{id}/recommendation`, `/parcels/{id}/economics`, `/restoration/plan` dynamic) + dedicated rupture simulation UI — `NOT STARTED`.
+  - Automated DOM/RTL frontend test runner & dedicated rupture simulation UI — `NOT STARTED` (tracked in Phase 1 / Risk R-10).
 - **Dependencies:** 0.4, 0.5.
 - **Technologies:** Pydantic v2, FastAPI, React.
 - **Required Data:** Existing module metadata & upstream API headers.
 - **Acceptance Criteria:** Every domain maps cleanly to `DataStatus`; zero estimates/simulations labeled `REAL`; backward compatibility preserved.
-- **Tests:** `tests/test_provenance_foundation.py`, `tests/test_provenance_api.py`.
+- **Tests:** `tests/test_provenance_foundation.py`, `tests/test_provenance_api.py` (135 passed, 2 skipped overall; Vite build passing).
 - **Risks & Limits:** Must avoid breaking existing API clients or duplicating existing DB columns.
+
+---
+
+## Phase 0 Final Consolidation & Decision
+
+- **Audit:** `docs/PHASE_0_FINAL_AUDIT.md`
+- **Acceptance Matrix:** `docs/PHASE_0_ACCEPTANCE_MATRIX.md`
+- **Phase 1 Technical Blueprint:** `docs/PHASE_1_TECHNICAL_BLUEPRINT.md`
+- **Risk & Dependency Register:** `docs/TERRALUX_RISK_REGISTER.md`
+- **Phase 1 Readiness Decision:** **`READY WITH CONDITIONS`**
+  - **May start immediately (Wave 1):** `1.3 Climate Intelligence`, `1.4 Market Intelligence` (online product-price API), `1.5 RAG & Research Intelligence`.
+  - **Gated on external provisioning / training:** `1.1 Earth Observation` & `1.8 Environmental` require managed PostgreSQL/PostGIS + S3 (Mission 0.4); live disease classification in `1.2` requires licensed field dataset + GPU-trained ONNX model (Mission 0.5); `0003` NOT NULL migration waits for legacy 275-parcel governance.
 
 ---
 

@@ -130,9 +130,9 @@ class DynamicDataEngine:
 
         return {
             "query": query,
-            "answer": f"Dynamic web search retrieved {len(dynamic_results)} verified agroforestry and pedological sources for '{query}'.",
+            "answer": f"Tavily live search unavailable; returned {len(dynamic_results)} internal static reference note(s) for '{query}'.",
             "results": dynamic_results,
-            "source": "tavily_live_web_intelligence"
+            "source": "internal_static_reference_fallback"
         }
 
     @classmethod
@@ -267,7 +267,8 @@ class DynamicDataEngine:
             "soil_context": {
                 "wrb_class": wrb_class,
                 "ph": ph,
-                "clay_pct": clay_pct
+                "clay_pct": clay_pct,
+                "has_db_profile": soil_prof is not None,
             },
             "query_used": search_query,
             "engine_source": tavily_data.get("source"),

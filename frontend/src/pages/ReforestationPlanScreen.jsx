@@ -129,13 +129,13 @@ export default function ReforestationPlanScreen() {
             </Link>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
               <Trees className="w-3.5 h-3.5" />
-              <span>Dynamic agroforestry planning (Tavily optional + SoilGrids)</span>
+              <span>Agroforestry planning (optional Tavily + SoilGrids/defaults)</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-serif text-white tracking-tight">
               Ecological Restoration & Canopy Plan
             </h1>
             <p className="text-slate-400 text-xs sm:text-sm max-w-2xl font-light">
-              Zero hardcoded species. Live web intelligence crawled via Tavily and cross-referenced with satellite soil physics (ISRIC SoilGrids & NASA POWER).
+              Uses live Tavily web search when configured, or falls back transparently to an internal regional reference catalog paired with available soil context.
             </p>
           </div>
 
@@ -240,14 +240,16 @@ export default function ReforestationPlanScreen() {
 
             <div className="glass-card rounded-3xl p-6 sm:p-8 space-y-6 border border-white/10">
               <div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-mono text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Dynamic Web Intelligence</span>
+                    <span>{planData?.engine_source === 'tavily_live_api' ? 'Web Search Intelligence' : 'Reference Fallback Pool'}</span>
                   </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
-                    Live Tavily Fused
-                  </span>
+                  <ProvenanceBadge
+                    provenance={planData?.provenance}
+                    status="ESTIMATED"
+                    theme="dark"
+                  />
                 </div>
                 <h2 className="text-2xl font-serif text-white tracking-tight mt-1">
                   Verified Resilient Species

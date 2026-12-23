@@ -549,7 +549,14 @@ def parcel_recommendations(
 ):
     parcel = require_parcel_owner(id, current_user, db)
     top3 = get_recommendation(parcel.id, db)
-    return RecommendationResponse(parcel_id=parcel.id, top3=top3, engine_version="rules-v1")
+    from app.provenance import build_recommendation_provenance
+    engine_ver = "rules-v1"
+    return RecommendationResponse(
+        parcel_id=parcel.id,
+        top3=top3,
+        engine_version=engine_ver,
+        provenance=build_recommendation_provenance(parcel.id, engine_ver, len(top3)),
+    )
 
 @router.get("/parcels/{id}/economics", tags=["Agronomy", "Economics"])
 def parcel_economics(
@@ -557,12 +564,14 @@ def parcel_economics(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Calcule le rendement attendu (t/ha et total), revenu brut (€ ou Ar) et risque de marché."""
+    """Calculates indicative expected yield (t/ha and total), gross revenue (EUR/MGA), and market risk."""
     from app.economics import calculate_expected_yield
+    from app.provenance import build_economics_provenance
     parcel = require_parcel_owner(id, current_user, db)
     res = calculate_expected_yield(parcel.id, db)
     if "error" in res:
         raise HTTPException(status_code=404, detail=res["error"])
+    res["provenance"] = build_economics_provenance(res)
     return res
 
 @router.get("/parcels/{id}/market-risk", tags=["Agronomy", "Economics"])
@@ -1060,18 +1069,30 @@ def get_dynamic_restoration_plan_endpoint(
     else:
         first_owned = db.query(Parcel).filter(Parcel.user_id == current_user.id).first()
         if not first_owned:
+            from app.provenance import build_provenance, DataStatus
             return {
                 "parcel": None,
                 "soil_context": None,
                 "recommended_species": [],
                 "species": [],
                 "tavily_sources": [],
-                "message": "No parcel available for this user."
+                "message": "No parcel available for this user.",
+                "provenance": build_provenance(
+                    source="TerraLux parcel registry",
+                    status=DataStatus.UNAVAILABLE,
+                    method="owner_scoped_parcel_lookup",
+                    uncertainty="No owned parcel found to compute a restoration plan.",
+                    limitations=["Register a parcel before requesting a restoration plan."],
+                    model_or_method_version="dynamic_engine-v1",
+                ).model_dump(),
             }
         target_id = first_owned.id
     from app.dynamic_engine import DynamicDataEngine
+    from app.provenance import build_dynamic_restoration_provenance
     try:
-        return DynamicDataEngine.get_dynamic_restoration_plan(target_id, db, user_id=current_user.id)
+        plan = DynamicDataEngine.get_dynamic_restoration_plan(target_id, db, user_id=current_user.id)
+        plan["provenance"] = build_dynamic_restoration_provenance(plan)
+        return plan
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
