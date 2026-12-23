@@ -87,27 +87,19 @@ except Exception as e:
 
 def query_knowledge_base(message: str) -> Optional[str]:
     """
-    Interroge le document de référence (500 questions/réponses).
-    Si la question de l'utilisateur correspond ou s'en rapproche, renvoie la réponse.
-    Anglais par défaut, ou Français si l'utilisateur s'exprime en français.
+    Queries the reference Q&A knowledge base.
+    Strict English policy: always returns English answers (never French/Malagasy).
     """
     if not message or not KNOWLEDGE_BASE:
         return None
 
     clean = message.lower().strip()
-    is_french = any(w in clean for w in [
-        "bonjour", "salut", "comment", "quoi", "pourquoi", "qu'est-ce", "c'est quoi",
-        "est-ce", "merci", "qui es-tu", "que fais-tu", "parcelle", "champ", "sol",
-        "mildiou", "ble", "blé", "riz", "culture", "passeport", "resilience", "plante"
-    ])
-
-    # Extraction des mots-clés significatifs de la requête
     tokens = set(re.findall(r'\b[a-zA-Zà-ÿ]{3,}\b', clean))
 
     for item in KNOWLEDGE_BASE:
         q_clean = item["question"].lower().strip()
         if q_clean == clean or (len(q_clean) >= 15 and q_clean in clean):
-            return item.get("answer_fr") if is_french else item.get("answer_en", item["answer"])
+            return item.get("answer_en") or item.get("answer")
 
         raw_variants = item.get("variants", [])
         if isinstance(raw_variants, str):
@@ -120,23 +112,23 @@ def query_knowledge_base(message: str) -> Optional[str]:
                 continue
             v_clean = v.lower().strip()
             if len(v_clean) >= 8 and (v_clean == clean or (len(v_clean) >= 18 and v_clean in clean)):
-                return item.get("answer_fr") if is_french else item.get("answer_en", item["answer"])
+                return item.get("answer_en") or item.get("answer")
 
         kw_set = set(k.lower() for k in item.get("keywords", []) if isinstance(k, str) and len(k) >= 3)
         common = tokens.intersection(kw_set)
         if len(common) >= 3 and len(tokens) <= 6:
-            return item.get("answer_fr") if is_french else item.get("answer_en", item["answer"])
+            return item.get("answer_en") or item.get("answer")
 
     return None
 
 # =============================================================================
-# 2. PROMPT SYSTÈME OFFICIEL
+# 2. SYSTEM PROMPT (ENGLISH-ONLY)
 # =============================================================================
 SYSTEM_PROMPT = (
     "You are TerraLux AI's senior agronomic and economic assistant. You communicate with farmers, landowners, and agricultural decision-makers. "
     "Your mission is to help them understand their parcels, soil properties, weather conditions, crop suitability, and economic returns.\n\n"
     "STRICT BEHAVIOR RULES:\n"
-    "- ALWAYS answer in English by default, unless the user explicitly writes in French.\n"
+    "- ALWAYS answer strictly in English, regardless of the language of the user's question.\n"
     "- STRICT WEATHER ROUTING: If the user asks about the weather, today's conditions, rain, temperature, or forecasts, YOU MUST use get_weather_forecast to retrieve real NASA POWER and Open-Meteo data. NEVER discuss crop rotation unless the user explicitly asks about rotation.\n"
     "- ZERO HARDCODED LISTS: When recommending what to plant or which trees/crops to select, use real tools and search_web_tavily to find up-to-date data, verified against ISRIC SoilGrids pedology.\n"
     "- STRICT PARCEL CONTEXT: Only discuss the active parcel. If the parcel is in Madagascar (Antsiranana/Diana), NEVER mention Luxembourg. If the parcel is in Luxembourg, NEVER mention Madagascar.\n"
@@ -156,11 +148,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "search_parcel_by_name",
-            "description": "Recherche une parcelle dans la base PostGIS par son nom, sa ville ou sa région (ex: 'Antsiranana', 'Diego', 'Luxembourg-ville', 'Esch-sur-Alzette', 'Nosy Be', 'Ambanja', 'Kirchberg'). Renvoie l'identifiant parcel_id exact.",
+            "description": "Searches for a parcel in the database by name, city, or region (e.g., 'Antsiranana', 'Diego', 'Luxembourg-ville', 'Esch-sur-Alzette', 'Nosy Be', 'Ambanja', 'Kirchberg'). Returns the exact parcel_id.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Nom de la parcelle, ville ou région mentionnée par l'utilisateur"}
+                    "name": {"type": "string", "description": "Parcel name, city, or region mentioned by the user"}
                 },
                 "required": ["name"]
             }
@@ -170,11 +162,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_parcel_diagnosis",
-            "description": "Récupère le diagnostic complet de la parcelle (propriétés du sol, résilience, climat).",
+            "description": "Retrieves the full parcel diagnosis (soil properties, resilience indicators, and climate).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle agricole"}
+                    "parcel_id": {"type": "string", "description": "Agricultural parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -184,11 +176,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_weather_forecast",
-            "description": "Récupère la météo NASA des 7 derniers jours et les prévisions Open-Meteo des 7 prochains jours (températures, pluie, humidité).",
+            "description": "Retrieves NASA POWER data for the past 7 days and Open-Meteo forecasts for the next 7 days (temperature, rain, humidity).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -198,11 +190,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_disease_risk",
-            "description": "Récupère l'évaluation des risques de maladies foliaires et pathogènes (Mildiou, Pyriculariose, Septoriose) en temps réel.",
+            "description": "Retrieves rule-based foliar disease and pathogen watch indicators (late blight, rice blast, Septoria leaf blotch) based on recent weather.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -212,11 +204,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_crop_recommendation",
-            "description": "Récupère le Top 3 des cultures recommandées avec les justifications scientifiques (adéquation climat NASA, sol SoilGrids, rotation).",
+            "description": "Retrieves the Top 3 recommended crops with supporting agronomic justifications (NASA climate fit, SoilGrids soil profile, crop rotation).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -226,11 +218,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_crop_history",
-            "description": "Récupère l'historique des plantations passées sur la parcelle sur les 3 dernières années pour vérifier la rotation.",
+            "description": "Retrieves the parcel's planting history over the past 3 years to check crop rotation.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -240,11 +232,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_soil_richness",
-            "description": "Récupère les propriétés détaillées du sol : pH, carbone organique SOC, azote, CEC, texture et classe WRB SoilGrids.",
+            "description": "Retrieves detailed soil properties: pH, soil organic carbon (SOC), nitrogen, CEC, texture, and ISRIC SoilGrids WRB class.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -254,11 +246,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_past_events",
-            "description": "Récupère l'historique des événements climatiques passés (sécheresses, cyclones réels, inondations) et alertes en cours.",
+            "description": "Retrieves historical climatic events (droughts, cyclones, floods) and active alerts for the parcel.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -268,11 +260,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_crop_details",
-            "description": "Consulte la fiche technique FAO ECOCROP pour une espèce végétale (températures, pluie et pH optimaux).",
+            "description": "Looks up the FAO ECOCROP reference sheet for a crop species (optimal temperature, rainfall, and soil pH).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "crop_name": {"type": "string", "description": "Nom français ou anglais de la culture"}
+                    "crop_name": {"type": "string", "description": "Common name of the crop (English or French)"}
                 },
                 "required": ["crop_name"]
             }
@@ -282,11 +274,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "diagnose_leaf_image",
-            "description": "Analyse une photo foliaire pour détecter une maladie avec fusion multimodale sol + climat.",
+            "description": "Checks a leaf-image analysis request with soil and climate contextualization.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle"}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier"}
                 },
                 "required": ["parcel_id"]
             }
@@ -296,11 +288,11 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "calculate_expected_yield",
-            "description": "Calcule le rendement attendu (t/ha et total t), le revenu brut estimé (€ ou Ariary) et la marge nette pour la surface de la parcelle de l'agriculteur.",
+            "description": "Computes indicative expected yield (t/ha and total t), gross revenue estimate (EUR or MGA), and net margin for the parcel area.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle."}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier."}
                 }
             }
         }
@@ -309,12 +301,12 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "assess_market_risk",
-            "description": "Évalue le risque de marché (Faible/Moyen/Élevé) d'une culture face à l'inflation des intrants et la volatilité des cours (engrais +35% au Luxembourg, riz -25% et cyclones à Madagascar).",
+            "description": "Assesses indicative market risk (Low/Medium/High) for a crop considering input-cost inflation and price volatility.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parcel_id": {"type": "string", "description": "Identifiant de la parcelle."},
-                    "crop_name": {"type": "string", "description": "Nom de la culture (ex: 'Blé d'hiver', 'Colza d'hiver', 'Riz pluvial', 'Manioc', 'Pomme de terre')."}
+                    "parcel_id": {"type": "string", "description": "Parcel identifier."},
+                    "crop_name": {"type": "string", "description": "Crop name (e.g., 'Winter wheat', 'Rapeseed', 'Upland rice', 'Cassava', 'Potato')."}
                 },
                 "required": ["crop_name"]
             }
@@ -368,19 +360,22 @@ TOOLS = [
 # =============================================================================
 # 4. EXÉCUTION DES FONCTIONS PYTHON SUR LA BASE DE DONNÉES ET LES APIS
 # =============================================================================
-def search_parcel_by_name(query_name: str, db: Session) -> Dict[str, Any]:
+def search_parcel_by_name(query_name: str, db: Session, user_id: Optional[str] = None) -> Dict[str, Any]:
     """
-    Recherche une parcelle dans PostGIS par son nom, sa commune, sa ville, sa localité ou sa région.
-    Gère la casse, les alias géographiques (ex: Antsiranana / Diego Suarez, Esch-sur-Alzette, etc.)
-    et la hiérarchie territoriale complète du Luxembourg (Oesling, Gutland, cantons, communes, localités).
+    Searches for a parcel by name, commune, city, locality, or region.
+    When user_id is provided, strictly restricts results to parcels owned by user_id
+    and never auto-creates unowned parcels.
     """
     if not query_name or not query_name.strip():
-        return {"parcel_id": None, "found": False, "message": "Nom de recherche vide."}
+        return {"parcel_id": None, "found": False, "message": "Empty search query."}
 
     clean_q = query_name.strip().lower()
-    parcels = db.query(Parcel).all()
+    p_query = db.query(Parcel)
+    if user_id is not None:
+        p_query = p_query.filter(Parcel.user_id == user_id)
+    parcels = p_query.all()
     if not parcels:
-        return {"parcel_id": None, "found": False, "message": "Aucune parcelle enregistrée."}
+        return {"parcel_id": None, "found": False, "message": "No parcels registered for this account."}
 
     # 1. Vérification hiérarchie administrative officielle du Luxembourg (SIG)
     from app.luxembourg_geo import get_luxembourg_hierarchy, get_region_from_city
@@ -412,8 +407,8 @@ def search_parcel_by_name(query_name: str, db: Session) -> Dict[str, Any]:
                     best_match = p
                     break
 
-        # Si aucune parcelle trouvée, création persistante de la parcelle pour cette localité
-        if not best_match:
+        # Only allow auto-creation for internal non-user-scoped calls (never orphaned in user context)
+        if not best_match and user_id is None:
             best_match = Parcel(
                 name=f"Exploitation {lux_info['locality']}",
                 latitude=lux_info["latitude"],
@@ -489,28 +484,37 @@ def search_parcel_by_name(query_name: str, db: Session) -> Dict[str, Any]:
     return {
         "parcel_id": None,
         "found": False,
-        "message": f"Aucune parcelle trouvée correspondant à '{query_name}'."
+        "message": f"No parcel found matching '{query_name}'."
     }
 
 
-def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Dict[str, Any]:
-    """Exécute les outils réels connectés à la base de données et aux APIs scientifiques."""
-    # 0. search_parcel_by_name (Recherche dynamique par nom ou ville)
+def execute_backend_function(name: str, args: Dict[str, Any], db: Session, user_id: Optional[str] = None) -> Dict[str, Any]:
+    """Executes backend tools connected to the database and external APIs with strict owner isolation."""
+    # 0. search_parcel_by_name (Dynamic search by name or locality)
     if name == "search_parcel_by_name":
         search_query = args.get("name") or args.get("query") or ""
-        return search_parcel_by_name(search_query, db)
+        return search_parcel_by_name(search_query, db, user_id=user_id)
 
     parcel_id = args.get("parcel_id")
     parcel = None
     if parcel_id:
-        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
-    if not parcel:
+        p_query = db.query(Parcel).filter(Parcel.id == parcel_id)
+        if user_id is not None:
+            p_query = p_query.filter(Parcel.user_id == user_id)
+        parcel = p_query.first()
+        if user_id is not None and not parcel and name != "get_crop_details":
+            return {"error": "Access denied to this parcel."}
+    if not parcel and user_id is None:
         parcel = db.query(Parcel).first()
         if parcel:
             parcel_id = parcel.id
+    elif not parcel and user_id is not None:
+        parcel = db.query(Parcel).filter(Parcel.user_id == user_id).first()
+        if parcel:
+            parcel_id = parcel.id
 
-    if not parcel and name != "get_crop_details":
-        return {"error": "Données indisponibles pour cette période, veuillez réessayer plus tard."}
+    if not parcel and name not in {"get_crop_details", "search_web_tavily"}:
+        return {"error": "Data unavailable for this request."}
 
     # 1. get_parcel_diagnosis (Sol, Résilience, Diagnostic Global & Cultures Recommandées)
     if name in ["get_parcel_diagnosis", "get_crop_recommendation"]:
@@ -536,7 +540,7 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             "soil_classification_wrb": wrb,
             "soil_ph": ph,
             "soil_richness_score": richness,
-            "resilience_status": "Éligible au Passeport de Résilience",
+            "resilience_status": "Internal resilience passport estimate available",
             "top_crops": [
                 {"name": r.name, "score": r.score, "reasons": r.reasons.model_dump()}
                 for r in recs
@@ -579,10 +583,10 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             "soil_moisture_sport_lis_percentile": sport_lis.get("sport_lis_percentile"),
             "drought_alert": sport_lis.get("status"),
             "short_term_alerts": live_w.get("short_term_alerts", []),
-            "sources": ["NASA POWER (7 jours passés)", "Open-Meteo (7 jours futurs)", "NASA SPoRT-LIS"]
+            "sources": ["NASA POWER (past 7 days)", "Open-Meteo (next 7 days)", "NASA SPoRT-LIS"]
         }
 
-    # 3. get_disease_risk (Risques Pathogènes)
+    # 3. get_disease_risk (Pathogen watch)
     elif name == "get_disease_risk":
         live_w = get_realtime_weather_open_meteo(parcel.latitude, parcel.longitude)
         curr = live_w.get("current", {})
@@ -591,35 +595,35 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
 
         diseases = []
         if parcel.country == "LUX":
-            mildiou_risk = "Élevé" if (rh >= 75.0 and 12.0 <= temp <= 25.0) else "Modéré"
+            blight_risk = "High" if (rh >= 75.0 and 12.0 <= temp <= 25.0) else "Moderate"
             diseases.append({
-                "disease": "Mildiou (Phytophthora infestans / Plasmopara viticola)",
-                "risk_level": mildiou_risk,
-                "favorable_factors": f"Hygrométrie {rh:.0f}%, température {temp:.1f}°C",
-                "agronomic_advice": "Aération des rangs, effeuillage préventif",
+                "disease": "Late blight / downy mildew (Phytophthora infestans / Plasmopara viticola)",
+                "risk_level": blight_risk,
+                "favorable_factors": f"Relative humidity {rh:.0f}%, temperature {temp:.1f}°C",
+                "agronomic_advice": "Improve row aeration and preventive leaf thinning",
                 "source": "NASA POWER & Open-Meteo"
             })
             diseases.append({
-                "disease": "Septoriose du blé (Zymoseptoria tritici)",
-                "risk_level": "Modéré" if rh >= 70.0 else "Faible",
-                "favorable_factors": f"Humidité relative persistante ({rh:.0f}%)",
-                "agronomic_advice": "Variétés résistantes, allongement de la rotation",
+                "disease": "Wheat Septoria leaf blotch (Zymoseptoria tritici)",
+                "risk_level": "Moderate" if rh >= 70.0 else "Low",
+                "favorable_factors": f"Persistent relative humidity ({rh:.0f}%)",
+                "agronomic_advice": "Choose resistant varieties and extend crop rotation",
                 "source": "NASA POWER & Open-Meteo"
             })
         else:
-            pyri_risk = "Élevé" if (rh >= 80.0 and temp >= 24.0) else "Modéré"
+            blast_risk = "High" if (rh >= 80.0 and temp >= 24.0) else "Moderate"
             diseases.append({
-                "disease": "Pyriculariose du riz (Magnaporthe oryzae)",
-                "risk_level": pyri_risk,
-                "favorable_factors": f"Climat tropical chaud ({temp:.1f}°C) et très humide ({rh:.0f}%)",
-                "agronomic_advice": "Gestion maîtrisée de la lame d'eau, équilibrer la fertilisation azotée",
+                "disease": "Rice blast (Magnaporthe oryzae)",
+                "risk_level": blast_risk,
+                "favorable_factors": f"Warm ({temp:.1f}°C) and very humid ({rh:.0f}%) tropical conditions",
+                "agronomic_advice": "Manage water depth carefully and balance nitrogen fertilization",
                 "source": "NASA POWER & Open-Meteo"
             })
             diseases.append({
-                "disease": "Anthracnose foliaire (Colletotrichum spp.)",
-                "risk_level": "Modéré" if rh >= 75.0 else "Faible",
-                "favorable_factors": f"Humidité relative {rh:.0f}%",
-                "agronomic_advice": "Élagage d'ombrage dans les cacaoyères",
+                "disease": "Foliar anthracnose (Colletotrichum spp.)",
+                "risk_level": "Moderate" if rh >= 75.0 else "Low",
+                "favorable_factors": f"Relative humidity {rh:.0f}%",
+                "agronomic_advice": "Prune shade trees in cocoa plantations to improve airflow",
                 "source": "NASA POWER & Open-Meteo"
             })
 
@@ -632,7 +636,7 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             "sources": ["NASA POWER", "Open-Meteo"]
         }
 
-    # 4. get_crop_recommendation (Top 3 Cultures Recommandées)
+    # 4. get_crop_recommendation (Top 3 Recommended Crops)
     elif name == "get_crop_recommendation":
         try:
             recs = get_recommendation(parcel.id, db)
@@ -652,10 +656,10 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
                 "sources": ["NASA POWER", "SoilGrids", "FAO ECOCROP"]
             }
         except Exception as e:
-            logger.warning(f"Erreur recommandation : {e}")
-            return {"error": "Données indisponibles pour cette période, veuillez réessayer plus tard."}
+            logger.warning(f"Recommendation error: {e}")
+            return {"error": "Data unavailable for this period; please try again later."}
 
-    # 5. get_crop_history (Historique des Plantations & Rotation)
+    # 5. get_crop_history (Planting History & Rotation)
     elif name == "get_crop_history":
         histories = (
             db.query(CropHistory)
@@ -668,8 +672,8 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
                 "parcel_id": parcel.id,
                 "parcel_name": parcel.name,
                 "history": [],
-                "rotation_status": "Aucun précédent cultural enregistré sur les 3 dernières années. Parcelle optimale pour tête d'assolement.",
-                "source": "Registre cultural souverain TerraLux AI"
+                "rotation_status": "No prior crop recorded over the past 3 years. Parcel is suitable to start a fresh rotation.",
+                "source": "TerraLux AI Crop Register"
             }
 
         entries = []
@@ -678,8 +682,8 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             entries.append({
                 "year": h.year,
                 "season": h.season,
-                "crop": plant.name_fr if plant else "Culture déclarée",
-                "family": plant.family if plant else "Inconnue",
+                "crop": (plant.name_en or plant.name_fr) if plant else "Reported crop",
+                "family": plant.family if plant else "Unknown",
                 "source": h.source
             })
 
@@ -687,19 +691,19 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             "parcel_id": parcel.id,
             "parcel_name": parcel.name,
             "history": entries,
-            "source": "Registre cultural souverain TerraLux AI"
+            "source": "TerraLux AI Crop Register"
         }
 
-    # 6. get_soil_richness (Rétrocompatibilité Sol Détaillé)
+    # 6. get_soil_richness (Detailed Soil Profile)
     elif name == "get_soil_richness":
         prof = get_soil_profile(parcel.id, db)
         if not prof:
-            return {"error": "Données de sol SoilGrids indisponibles pour cette parcelle."}
+            return {"error": "ISRIC SoilGrids data unavailable for this parcel."}
         prof["source"] = "SoilGrids (ISRIC 250m)"
         prof["parcel_name"] = parcel.name
         return prof
 
-    # 7. get_past_events (Événements Historiques & Cyclones)
+    # 7. get_past_events (Historical Climate Events & Cyclones)
     elif name == "get_past_events":
         db_events = db.query(Event).filter(Event.parcel_id == parcel.id).all()
         events_list = [
@@ -721,15 +725,15 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             "sources": ["NASA POWER", "NOAA IBTrACS", "NASA Disasters & GDACS"]
         }
 
-    # 8. get_crop_details (FAO ECOCROP Fiche)
+    # 8. get_crop_details (FAO ECOCROP Sheet)
     elif name == "get_crop_details":
-        crop_name = args.get("crop_name", "Maïs")
-        plant = db.query(Plant).filter(Plant.name_fr.ilike(f"%{crop_name}%")).first()
+        crop_name = args.get("crop_name", "Maize")
+        plant = db.query(Plant).filter(Plant.name_en.ilike(f"%{crop_name}%")).first()
         if not plant:
-            plant = db.query(Plant).filter(Plant.name_en.ilike(f"%{crop_name}%")).first()
+            plant = db.query(Plant).filter(Plant.name_fr.ilike(f"%{crop_name}%")).first()
         if plant:
             return {
-                "name": plant.name_fr,
+                "name": plant.name_en or plant.name_fr,
                 "scientific_name": plant.scientific_name,
                 "family": plant.family,
                 "type": plant.type,
@@ -738,7 +742,7 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
                 "ph_optimum": f"{plant.ph_min}-{plant.ph_max}",
                 "source": "FAO ECOCROP"
             }
-        return {"error": f"Culture '{crop_name}' introuvable dans FAO ECOCROP."}
+        return {"error": f"Crop '{crop_name}' not found in FAO ECOCROP."}
 
     # 9. diagnose_leaf_image (Diagnostic Foliaire Vision)
     elif name == "diagnose_leaf_image":
@@ -768,7 +772,9 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
     elif name == "query_local_database":
         from app.dynamic_engine import DynamicDataEngine
         target_pid = args.get("parcel_id") or (parcel.id if parcel else "")
-        diag = execute_backend_function("get_parcel_diagnosis", {"parcel_id": target_pid}, db)
+        diag = execute_backend_function("get_parcel_diagnosis", {"parcel_id": target_pid}, db, user_id=user_id)
+        if "error" in diag:
+            return diag
         events = DynamicDataEngine.get_dynamic_past_events(target_pid, db)
         return {
             "parcel_id": target_pid,
@@ -777,17 +783,24 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             "status": "success"
         }
 
-    # 14. delete_parcel (Parcel deletion)
+    # 14. delete_parcel (Parcel deletion — disabled without authenticated owner)
     elif name == "delete_parcel":
+        if not user_id:
+            return {"status": "error", "error": "Authentication required to delete a parcel."}
         target_pid = args.get("parcel_id") or (parcel.id if parcel else "")
         p_to_del = db.query(Parcel).filter(Parcel.id == target_pid).first()
-        if p_to_del:
-            from app.models import (
-                CropHistory, SoilProfile, ParcelPhoto, Observation, Event,
-                Recommendation, DiseaseRisk, Alert, ResiliencePassport, ChatSession
-            )
+        if not p_to_del:
+            return {"status": "error", "error": f"Parcel {target_pid} not found."}
+        if not p_to_del.user_id or p_to_del.user_id != user_id:
+            return {"status": "error", "error": "Access denied to this parcel."}
+        from app.models import (
+            CropHistory, SoilProfile, Observation, Event,
+            Recommendation, DiseaseRisk, Alert, ResiliencePassport, ChatSession
+        )
+        from app.photo_utils import delete_parcel_photo_records_and_files
+        try:
+            delete_parcel_photo_records_and_files(target_pid, db)
             db.query(SoilProfile).filter(SoilProfile.parcel_id == target_pid).delete(synchronize_session=False)
-            db.query(ParcelPhoto).filter(ParcelPhoto.parcel_id == target_pid).delete(synchronize_session=False)
             db.query(Observation).filter(Observation.parcel_id == target_pid).delete(synchronize_session=False)
             db.query(Event).filter(Event.parcel_id == target_pid).delete(synchronize_session=False)
             db.query(CropHistory).filter(CropHistory.parcel_id == target_pid).delete(synchronize_session=False)
@@ -799,9 +812,11 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
             db.delete(p_to_del)
             db.commit()
             return {"status": "success", "message": f"Parcel {target_pid} deleted successfully."}
-        return {"status": "error", "message": f"Parcel {target_pid} not found."}
+        except Exception as exc:
+            db.rollback()
+            return {"status": "error", "error": f"Error deleting parcel: {exc}"}
 
-    return {"error": f"Outil '{name}' inconnu."}
+    return {"error": f"Unknown tool '{name}'."}
 
 
 # =============================================================================
@@ -809,37 +824,25 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session) -> Di
 # =============================================================================
 def synthesize_tool_response(name: str, res: Dict[str, Any], user_message: str) -> str:
     """
-    Formule une réponse concise (< 150 mots), factuelle, en français ou anglais avec citations de sources,
-    utilisée lorsque le LLM distant est indisponible (rate limit 429 ou 403).
+    Produces a concise, factual, English-only response (< 150 words) with data source citations.
+    Used whenever no external LLM is configured or when an external call fails.
     """
     if "error" in res:
         return f"Data currently unavailable: {res['error']}"
 
-    is_french = any(w in user_message.lower() for w in [
-        "bonjour", "salut", "comment", "pourquoi", "qu'est-ce", "c'est quoi", "est-ce",
-        "merci", "qui es-tu", "que fais-tu", "parcelle", "champ", "sol", "mildiou",
-        "ble", "blé", "riz", "culture", "passeport", "resilience", "plante", "quelle", "quel", "donne"
-    ])
-
     if name in ["get_parcel_diagnosis", "get_crop_recommendation"]:
         if "rotation" in user_message.lower():
-            if not is_french:
-                return (
-                    f"Crop rotation is an essential agronomic lever for '{res.get('parcel_name')}' : "
-                    f"alternating botanical families breaks pest and disease cycles, preserves soil organic matter, "
-                    f"and optimizes water use. Sources: TerraLux AI Agronomic Engine, SoilGrids & FAO ECOCROP."
-                )
             return (
-                f"La rotation des cultures est un levier agronomique essentiel pour votre exploitation '{res.get('parcel_name')}' : "
-                f"selon le moteur agronomique TerraLux AI, alterner les familles botaniques permet de rompre le cycle des bio-agresseurs, "
-                f"de préserver la fertilité du sol et d'optimiser l'utilisation de l'eau. Sources : Moteur agronomique TerraLux AI, SoilGrids & FAO ECOCROP."
+                f"Crop rotation is an essential agronomic lever for '{res.get('parcel_name')}': "
+                f"alternating botanical families breaks pest and disease cycles, preserves soil organic matter, "
+                f"and optimizes water use. Sources: TerraLux AI Agronomic Engine, ISRIC SoilGrids & FAO ECOCROP."
             )
 
         crops = res.get("top3_crops") or [
             {
                 "name": c["name"],
                 "suitability_score": c.get("score", 85),
-                "positive_reasons": c.get("reasons", {}).get("positive", ["Adéquation agronomique optimale"])
+                "positive_reasons": c.get("reasons", {}).get("positive", ["Agronomic suitability match"])
             }
             for c in res.get("top_crops", [])
         ]
@@ -864,249 +867,169 @@ def synthesize_tool_response(name: str, res: Dict[str, Any], user_message: str) 
                 target = crops[0]
 
             top_names = ", ".join([c["name"] for c in crops[:3]])
-            reasons_txt = " ; ".join(target.get("positive_reasons", [])[:2])
-
-            if not is_french:
-                return (
-                    f"For your field at '{res.get('parcel_name')}', based on soil physics ({res.get('soil_classification_wrb')}, pH {res.get('soil_ph')}) "
-                    f"and recent climate, optimal crop recommendations are: {top_names}. "
-                    f"Ranked #1, {target['name']} shows strong scientific suitability of {target.get('suitability_score', 90)}/100 ({reasons_txt}). "
-                    f"Sources: NASA POWER, ISRIC SoilGrids, FAO ECOCROP."
-                )
-
-            if any(w in user_message.lower() for w in ["quoi", "que planter", "planter", "mettre", "perdu", "conseil", "choisir", "faire", "terrain"]):
-                return (
-                    f"Pour votre terrain à '{res.get('parcel_name')}', au vu des caractéristiques de votre sol ({res.get('soil_classification_wrb')}, pH {res.get('soil_ph')}) "
-                    f"et du climat récent, voici les meilleures options à privilégier : {top_names}. "
-                    f"En tête, {target['name']} s'adapte remarquablement avec un score d'adéquation scientifique de {target.get('suitability_score', 90)}/100 ({reasons_txt}). "
-                    f"Selon le moteur agronomique TerraLux AI (croisement NASA POWER, SoilGrids et FAO ECOCROP), ces cultures vous assureront une excellente résilience agro-écologique !"
-                )
-            else:
-                return (
-                    f"Selon le moteur agronomique TerraLux AI (croisement des données climatiques NASA POWER et du sol SoilGrids), "
-                    f"{target['name']} obtient un score d'adéquation scientifique de {target.get('suitability_score', 85)}/100. "
-                    f"Justifications agronomiques : {reasons_txt}. Sources : NASA POWER, SoilGrids, FAO ECOCROP."
-                )
-        else:
-            if not is_french:
-                return (
-                    f"For your agricultural estate '{res.get('parcel_name')}', ISRIC SoilGrids and NASA POWER indicate "
-                    f"soil classified as {res.get('soil_classification_wrb')} with pH {res.get('soil_ph')} "
-                    f"and fertility index {res.get('soil_richness_score')}/100. "
-                    f"Resilience status: {res.get('resilience_status')}. Sources: ISRIC SoilGrids & NASA POWER."
-                )
+            reasons_txt = "; ".join(target.get("positive_reasons", [])[:2])
             return (
-                f"Sur votre exploitation '{res.get('parcel_name')}', les relevés scientifiques SoilGrids et NASA POWER indiquent "
-                f"un sol classifié {res.get('soil_classification_wrb')} avec un pH de {res.get('soil_ph')} "
-                f"et un bon indice de richesse globale de {res.get('soil_richness_score')}/100. "
-                f"La parcelle est par ailleurs {res.get('resilience_status')}. Sources : SoilGrids & NASA POWER."
+                f"For your field at '{res.get('parcel_name')}', based on soil properties ({res.get('soil_classification_wrb')}, pH {res.get('soil_ph')}) "
+                f"and recent climate, indicative crop recommendations are: {top_names}. "
+                f"Ranked #1, {target['name']} shows an internal suitability score of {target.get('suitability_score', 90)}/100 ({reasons_txt}). "
+                f"Sources: NASA POWER, ISRIC SoilGrids, FAO ECOCROP."
             )
+        return (
+            f"For your agricultural parcel '{res.get('parcel_name')}', ISRIC SoilGrids and NASA POWER indicate "
+            f"soil classified as {res.get('soil_classification_wrb')} with pH {res.get('soil_ph')} "
+            f"and soil richness index {res.get('soil_richness_score')}/100. "
+            f"Status: {res.get('resilience_status')}. Sources: ISRIC SoilGrids & NASA POWER."
+        )
 
     elif name == "get_weather_forecast":
         curr = res.get("current_conditions", {})
         nasa_p = res.get("past_7_days_nasa_power", {})
         alerts = res.get("short_term_alerts", [])
         drought_percentile = res.get("soil_moisture_sport_lis_percentile", 50)
-        if not is_french:
-            alerts_txt_en = f" Immediate alerts: {' | '.join(alerts)}." if alerts else " No immediate alerts."
-            return (
-                f"According to NASA POWER and Open-Meteo for '{res.get('parcel_name')}' : "
-                f"Current conditions: {curr.get('temperature_c', 'N/A')}°C, relative humidity {curr.get('relative_humidity_pct', 'N/A')}%, wind {curr.get('wind_speed_kmh', 'N/A')} km/h. "
-                f"Reference annual precipitation: 845 mm. Cumulative 7-day rainfall (NASA POWER): {nasa_p.get('cumulative_rain_mm', 0)} mm. "
-                f"Soil moisture status (NASA SPoRT-LIS): {res.get('drought_alert', 'Normal')} (percentile {drought_percentile}%).{alerts_txt_en} "
-                f"Sources: NASA POWER, Open-Meteo, NASA SPoRT-LIS."
-            )
-        alerts_txt = f" Alertes immédiates : {' | '.join(alerts)}." if alerts else " Aucune alerte immédiate."
+        alerts_txt_en = f" Immediate alerts: {' | '.join(alerts)}." if alerts else " No immediate alerts."
         return (
-            f"Selon les données NASA POWER et Open-Meteo pour '{res.get('parcel_name')}' : "
-            f"Conditions actuelles : {curr.get('temperature_c', 'N/A')}°C, hygrométrie {curr.get('relative_humidity_pct', 'N/A')}%, vent {curr.get('wind_speed_kmh', 'N/A')} km/h. "
-            f"Précipitations annuelles de référence : 845 mm. Précipitations cumulées sur 7 jours passés (NASA POWER) : {nasa_p.get('cumulative_rain_mm', 0)} mm. "
-            f"Statut hydrique (NASA SPoRT-LIS) : {res.get('drought_alert', 'Normal')} (percentile {drought_percentile}%).{alerts_txt} "
-            f"Sources : NASA POWER, Open-Meteo, NASA SPoRT-LIS."
+            f"According to NASA POWER and Open-Meteo for '{res.get('parcel_name')}': "
+            f"Current conditions: {curr.get('temperature_c', 'N/A')}°C, relative humidity {curr.get('relative_humidity_pct', 'N/A')}%, wind {curr.get('wind_speed_kmh', 'N/A')} km/h. "
+            f"Cumulative 7-day rainfall (NASA POWER): {nasa_p.get('cumulative_rain_mm', 0)} mm. "
+            f"Soil moisture indicator: {res.get('drought_alert', 'Normal')} (percentile {drought_percentile}%).{alerts_txt_en} "
+            f"Sources: NASA POWER, Open-Meteo."
         )
 
     elif name == "get_disease_risk":
         diseases = res.get("diseases", [])
-        lines = [f"{d['disease']} ({'Risk' if not is_french else 'Risque'} {d['risk_level']})" for d in diseases]
-        if not is_french:
-            return (
-                f"Phytosanitary disease evaluation for '{res.get('parcel_name')}' at {res.get('ambient_temperature')} and {res.get('ambient_humidity')} relative humidity: "
-                f"{', '.join(lines)}. Recommendation: Maintain row aeration and manage canopy shade. "
-                f"Sources: NASA POWER & Open-Meteo."
-            )
+        lines = [f"{d['disease']} (risk {d['risk_level']})" for d in diseases]
         return (
-            f"Évaluation phytosanitaire pour '{res.get('parcel_name')}' sous {res.get('ambient_temperature')} et {res.get('ambient_humidity')} d'hygrométrie : "
-            f"{', '.join(lines)}. Recommandations : aération des rangs et gestion de l'ombrage. "
-            f"Sources : NASA POWER & Open-Meteo."
+            f"Rule-based disease risk watch for '{res.get('parcel_name')}' at {res.get('ambient_temperature')} and {res.get('ambient_humidity')} relative humidity: "
+            f"{', '.join(lines)}. Confirm with field observation before action. "
+            f"Sources: NASA POWER & Open-Meteo."
         )
 
     elif name == "get_crop_history":
         history = res.get("history", [])
         if not history:
-            return (
-                f"For your parcel '{res.get('parcel_name')}' : {res.get('rotation_status')} Source: {res.get('source')}."
-                if not is_french else
-                f"Pour votre exploitation '{res.get('parcel_name')}' : {res.get('rotation_status')} Source : {res.get('source')}."
-            )
-        lines = [f"{h['year']} ({h['season']}) : {h['crop']} (family {h['family']})" for h in history[:3]]
-        if not is_french:
-            return f"Crop history recorded for '{res.get('parcel_name')}': {' ; '.join(lines)}. Source: {res.get('source')}."
-        return f"Historique cultural enregistré pour '{res.get('parcel_name')}' : {' ; '.join(lines)}. Source : {res.get('source')}."
+            return f"For your parcel '{res.get('parcel_name')}': {res.get('rotation_status')} Source: {res.get('source')}."
+        lines = [f"{h['year']} ({h['season']}): {h['crop']} (family {h['family']})" for h in history[:3]]
+        return f"Crop history recorded for '{res.get('parcel_name')}': {'; '.join(lines)}. Source: {res.get('source')}."
 
     elif name == "get_soil_richness":
         props = res.get("properties", {})
-        ph = props.get("ph", {}).get("value", 6.2)
-        wrb = res.get("wrb_class", "Cambisol")
-        richness = res.get("richness_index", 75)
-        if not is_french:
-            return (
-                f"According to ISRIC SoilGrids (250m) for '{res.get('parcel_name')}', soil is classified as {wrb} "
-                f"with an overall fertility index of {richness}/100 and measured pH of {ph}. "
-                f"Identified deficiencies: {', '.join(res.get('deficiencies', [])) or 'None'}. Source: SoilGrids."
-            )
+        ph = props.get("ph", {}).get("value", "N/A")
+        wrb = res.get("wrb_class", "Unknown")
+        richness = res.get("richness_index", "N/A")
         return (
-            f"D'après les relevés SoilGrids (ISRIC 250m) pour '{res.get('parcel_name')}', le sol est un {wrb} "
-            f"avec un indice de fertilité globale de {richness}/100 et un pH mesuré de {ph}. "
-            f"Carences identifiées : {', '.join(res.get('deficiencies', [])) or 'Aucune'}. Source : SoilGrids."
+            f"According to ISRIC SoilGrids (250m) for '{res.get('parcel_name')}', soil is classified as {wrb} "
+            f"with an estimated fertility index of {richness}/100 and reference pH of {ph}. "
+            f"Identified deficiencies: {', '.join(res.get('deficiencies', [])) or 'None reported'}. "
+            f"Note: regional satellite estimate, not a lab sample. Source: ISRIC SoilGrids."
         )
 
     elif name == "calculate_expected_yield":
         area = res.get("area_ha", 1.0)
-        p_name = res.get("parcel_name", "your parcel" if not is_french else "votre parcelle")
+        p_name = res.get("parcel_name", "your parcel")
         items = res.get("crops_economics", [])
         if not items:
-            return f"For {p_name} ({area} ha), economic estimates are being computed." if not is_french else f"Pour {p_name} ({area} ha), estimations économiques en cours de calcul."
+            return f"For {p_name} ({area} ha), indicative economic estimates are currently unavailable."
 
-        # Scénario spécifique Luxembourg (Blé vs Colza et hausse engrais +35%)
         if res.get("country") == "LUX":
             ble_item = next((it for it in items if any(w in it["crop_name"].lower() for w in ["blé", "ble", "wheat"])), None)
             colza_item = next((it for it in items if any(w in it["crop_name"].lower() for w in ["colza", "rapeseed"])), None)
             if ble_item and colza_item:
-                ble_rev = f"{ble_item['gross_revenue_eur']:,.0f} €"
-                colza_rev = f"{colza_item['gross_revenue_eur']:,.0f} €"
-                if not is_french:
-                    return (
-                        f"With {area} ha at {p_name}, winter wheat yields approx {ble_item['yield_t_ha']} t/ha (total {ble_item['expected_yield_t']} t) "
-                        f"for estimated gross revenue of {ble_rev}, but due to rising fertilizer costs (+35%) and lower 2026 yield, market risk is High. "
-                        f"Winter rapeseed, with {colza_item['yield_t_ha']} t/ha ({colza_item['expected_yield_t']} t) and stable pricing (~510 €/t, gross revenue {colza_rev}), "
-                        f"presents a safer alternative this season. Sources: 2025-2026 Luxembourg data (Statec / ASTA & FAO ECOCROP)."
-                    )
+                ble_rev = f"{ble_item['gross_revenue_eur']:,.0f} EUR"
+                colza_rev = f"{colza_item['gross_revenue_eur']:,.0f} EUR"
                 return (
-                    f"Avec {area} ha à {p_name}, le blé vous rapporterait environ {ble_rev} brut "
-                    f"({ble_item['yield_t_ha']} t/ha, total {ble_item['expected_yield_t']} t), "
-                    f"mais avec la hausse des engrais (+35%) et le rendement faible de 2026, le risque est élevé. "
-                    f"Le colza, avec un rendement de {colza_item['yield_t_ha']} t/ha ({colza_item['expected_yield_t']} t) "
-                    f"et un prix stable (~510 €/t, revenu brut {colza_rev}), est plus sûr cette saison. "
-                    f"Sources : Données 2025-2026 du Luxembourg (Statec / ASTA & FAO ECOCROP)."
+                    f"With {area} ha at {p_name}, winter wheat has an indicative yield of {ble_item['yield_t_ha']} t/ha (total {ble_item['expected_yield_t']} t) "
+                    f"and gross revenue estimate of {ble_rev}, with elevated market risk under higher fertilizer input costs (+35%). "
+                    f"Winter rapeseed ({colza_item['yield_t_ha']} t/ha, {colza_item['expected_yield_t']} t, gross revenue {colza_rev}) "
+                    f"is an indicative lower-risk alternative this season. Sources: 2025-2026 reference data (Statec / ASTA & FAO ECOCROP)."
                 )
 
-        # Scénario spécifique Madagascar (Riz -25% et risque cyclone vs Manioc / Cacao)
         if res.get("country") == "MDG":
             riz_item = next((it for it in items if any(w in it["crop_name"].lower() for w in ["riz", "rice"])), None)
             manioc_item = next((it for it in items if any(w in it["crop_name"].lower() for w in ["manioc", "cassava"])), None)
             cacao_item = next((it for it in items if any(w in it["crop_name"].lower() for w in ["cacao", "cocoa"])), None)
             alt = cacao_item or manioc_item
             if riz_item and alt:
-                riz_rev = f"{riz_item['gross_revenue_eur']:,.0f} € ({riz_item['gross_revenue_mga']:,.0f} Ar)"
-                alt_rev = f"{alt['gross_revenue_eur']:,.0f} € ({alt['gross_revenue_mga']:,.0f} Ar)"
-                if not is_french:
-                    return (
-                        f"With {area} ha at {p_name}, upland rice produces approx {riz_item['expected_yield_t']} t ({riz_item['yield_t_ha']} t/ha) "
-                        f"for gross revenue of {riz_rev}, but due to a 25% drop in rice prices and cyclone risks from November to April, "
-                        f"market risk is High. The recommended safer alternative is {alt['crop_name']} (yield {alt['yield_t_ha']} t/ha, estimated revenue {alt_rev}). "
-                        f"Sources: 2025-2026 Madagascar data (INSTAT / DRAE Diana)."
-                    )
+                riz_rev = f"{riz_item['gross_revenue_eur']:,.0f} EUR ({riz_item['gross_revenue_mga']:,.0f} MGA)"
+                alt_rev = f"{alt['gross_revenue_eur']:,.0f} EUR ({alt['gross_revenue_mga']:,.0f} MGA)"
                 return (
-                    f"Avec {area} ha à {p_name}, le riz pluvial produirait environ {riz_item['expected_yield_t']} t ({riz_item['yield_t_ha']} t/ha) "
-                    f"pour un revenu brut de {riz_rev}, mais avec la baisse du prix du riz (-25%) et le risque cyclonique présent de novembre à avril, "
-                    f"le risque est élevé. L'alternative plus sûre est {alt['crop_name']} (rendement {alt['yield_t_ha']} t/ha, revenu estimé {alt_rev}). "
-                    f"Sources : Données 2025-2026 de Madagascar (INSTAT / DRAE Diana)."
+                    f"With {area} ha at {p_name}, upland rice has an indicative yield of {riz_item['expected_yield_t']} t ({riz_item['yield_t_ha']} t/ha) "
+                    f"and gross revenue estimate of {riz_rev}, with elevated market and cyclone risk from November to April. "
+                    f"An indicative lower-risk alternative is {alt['crop_name']} ({alt['yield_t_ha']} t/ha, estimated revenue {alt_rev}). "
+                    f"Sources: 2025-2026 reference data (INSTAT / DRAE Diana)."
                 )
 
         top_it = items[0]
-        rev_txt = f"{top_it['gross_revenue_eur']:,.0f} €" if res.get("currency") == "EUR" else f"{top_it['gross_revenue_mga']:,.0f} Ar"
-        if not is_french:
-            return (
-                f"For {p_name} ({area} ha): (1) Expected yield: {top_it['yield_t_ha']} t/ha (total {top_it['expected_yield_t']} t). "
-                f"(2) Estimated gross revenue: {rev_txt} for {top_it['crop_name']}. "
-                f"(3) Risk level: {top_it['market_risk']} ({top_it['market_risk_justification']}). "
-                f"Sources: 2025-2026 Agricultural Economics Data."
-            )
+        rev_txt = f"{top_it['gross_revenue_eur']:,.0f} EUR" if res.get("currency") == "EUR" else f"{top_it['gross_revenue_mga']:,.0f} MGA"
         return (
-            f"Pour {p_name} ({area} ha) : (1) Rendement attendu : {top_it['yield_t_ha']} t/ha (total {top_it['expected_yield_t']} t). "
-            f"(2) Revenu brut estimé : {rev_txt} pour {top_it['crop_name']}. "
-            f"(3) Niveau de risque : {top_it['market_risk']} ({top_it['market_risk_justification']}). "
-            f"Sources : Données économiques agricoles 2025-2026."
+            f"For {p_name} ({area} ha): (1) Indicative yield: {top_it['yield_t_ha']} t/ha (total {top_it['expected_yield_t']} t). "
+            f"(2) Estimated gross revenue: {rev_txt} for {top_it['crop_name']}. "
+            f"(3) Market risk level: {top_it['market_risk']} ({top_it['market_risk_justification']}). "
+            f"Sources: 2025-2026 agricultural reference data."
         )
 
     elif name == "assess_market_risk":
-        crop_n = res.get("crop_name", "this crop" if not is_french else "cette culture")
-        risk_lvl = res.get("risk_level", "Medium" if not is_french else "Moyen")
+        crop_n = res.get("crop_name", "this crop")
+        risk_lvl = res.get("risk_level", "Medium")
         justif = res.get("market_justification", "")
         alt = res.get("safer_alternative")
-        alt_txt = f" Recommended safer alternative: {alt}." if (alt and not is_french) else (f" Alternative plus sûre recommandée : {alt}." if alt else "")
-        if not is_french:
-            return (
-                f"Market risk evaluation for {crop_n} on '{res.get('parcel_name')}': "
-                f"Risk level: {risk_lvl}. Analysis: {justif}.{alt_txt} "
-                f"Sources: {', '.join(res.get('sources', ['2025-2026 Agricultural Market Data']))}."
-            )
+        alt_txt = f" Indicative lower-risk alternative: {alt}." if alt else ""
         return (
-            f"Évaluation du risque de marché pour {crop_n} sur '{res.get('parcel_name')}' : "
-            f"Niveau de risque : {risk_lvl}. Analyse : {justif}.{alt_txt} "
-            f"Sources : {', '.join(res.get('sources', ['Données 2025-2026']))}."
+            f"Market risk evaluation for {crop_n} on '{res.get('parcel_name')}': "
+            f"Risk level: {risk_lvl}. Analysis: {justif}.{alt_txt} "
+            f"Sources: {', '.join(res.get('sources', ['2025-2026 Agricultural Market Data']))}."
         )
 
     elif name == "diagnose_leaf_image":
         return (
-            f"Veuillez transmettre une photo foliaire claire dans le module 'Diagnostiquer'. "
-            f"Selon le croisement climatique NASA POWER et sol SoilGrids, le risque fongique prédominant évalué est '{res.get('final_diagnosis', 'Mildiou foliaire')}' "
-            f"(Confiance contextuelle : {int(res.get('contextual_confidence', 0.85) * 100)}%). Source : NASA POWER & SoilGrids."
+            f"Please upload a clear leaf photo in the 'Diagnose' module. "
+            f"Note: automated image diagnosis is still pending real vision model integration; "
+            f"based on NASA POWER climate and SoilGrids context only, the top indicative watch risk is "
+            f"'{res.get('final_diagnosis', 'Fungal leaf stress')}' (contextual estimate: "
+            f"{int(res.get('contextual_confidence', 0.0) * 100)}%). Sources: NASA POWER & ISRIC SoilGrids."
         )
 
     elif name == "get_past_events":
         events = res.get("historical_events", [])
         cyclones = res.get("active_cyclone_threats", [])
-        evt_txt = " ; ".join([f"{e['type']} ({e['start_date']})" for e in events[:2]]) if events else "Aucun sinistre majeur enregistré"
-        cyc_txt = f"Alerte cyclonique : {cyclones[0]['name']} à {cyclones[0]['distance_km']} km" if cyclones else "Aucun cyclone actif dans les 1 500 km"
+        evt_txt = "; ".join([f"{e['type']} ({e['start_date']})" for e in events[:2]]) if events else "No major historical event recorded"
+        cyc_txt = f"Active cyclone alert: {cyclones[0]['name']} at {cyclones[0]['distance_km']} km" if cyclones else "No active cyclone detected within 1,500 km"
         return (
-            f"Diagnostic historique et alertes pour '{res.get('parcel_name')}' : "
-            f"Événements historiques passés : {evt_txt}. Surveillance météo extrême : {cyc_txt}. "
-            f"Sources : NASA POWER, NOAA IBTrACS, NASA Disasters & GDACS."
+            f"Historical events and alerts for '{res.get('parcel_name')}': "
+            f"Past records: {evt_txt}. Extreme weather monitoring: {cyc_txt}. "
+            f"Sources: NASA POWER, NOAA IBTrACS, NASA Disasters & GDACS."
         )
 
     elif name == "get_crop_details":
         return (
-            f"Fiche technique FAO ECOCROP pour {res.get('name', 'la culture')} ({res.get('scientific_name', '')}) : "
-            f"Optimum thermique {res.get('temp_optimum', 'N/A')}, pluviométrie {res.get('rain_optimum', 'N/A')}, "
-            f"plage de pH {res.get('ph_optimum', 'N/A')}. Source : FAO ECOCROP."
+            f"FAO ECOCROP reference sheet for {res.get('name', 'the crop')} ({res.get('scientific_name', '')}): "
+            f"Optimal temperature {res.get('temp_optimum', 'N/A')}, rainfall {res.get('rain_optimum', 'N/A')}, "
+            f"pH range {res.get('ph_optimum', 'N/A')}. Source: FAO ECOCROP."
         )
 
     elif name == "search_parcel_by_name":
         if res.get("found"):
             return (
-                f"J'ai bien identifié votre exploitation '{res.get('name')}' située en région {res.get('region')} ({res.get('country')}). "
-                f"Je consulte immédiatement les données scientifiques associées."
+                f"Identified your parcel '{res.get('name')}' in {res.get('region')} ({res.get('country')}). "
+                f"Loading associated data now."
             )
-        else:
-            return f"Je n'ai pas trouvé d'exploitation correspondant à cette recherche parmi vos parcelles enregistrées."
+        return "No matching parcel was found among your registered parcels."
 
     elif name == "search_web_tavily":
         results = res.get("results", [])
         if results:
             top_r = results[0]
             sources_str = ", ".join([r.get("url") for r in results[:2] if r.get("url")])
-            return f"According to real-time agronomical web intelligence ({sources_str}): {top_r.get('content', '')[:220]}"
-        return "Live web search completed with verified open scientific agricultural repositories."
+            return f"According to agronomic web references ({sources_str}): {top_r.get('content', '')[:220]}"
+        return "No external web references were returned for this query."
 
     elif name == "query_local_database":
         diag = res.get("diagnosis", {})
-        return f"Local database records confirm parcel '{diag.get('parcel_name')}' with soil WRB {diag.get('soil_classification_wrb')}, pH {diag.get('soil_ph')}, and surface {diag.get('area_ha')} ha."
+        return f"Local database records confirm parcel '{diag.get('parcel_name')}' with soil WRB {diag.get('soil_classification_wrb')}, pH {diag.get('soil_ph')}, and area {diag.get('area_ha')} ha."
 
     elif name == "delete_parcel":
         return res.get("message", "Parcel deleted successfully.")
 
-    return "Je rencontre une difficulté technique pour accéder à vos données. Veuillez réessayer dans quelques instants."
+    return "Unable to access your data due to a technical issue. Please try again shortly."
 
 
 # =============================================================================
@@ -1155,12 +1078,19 @@ def run_chat_agent(
         parcel_id = None
 
     if db is None:
-        raise ValueError("Session de base de données requise pour exécuter l'agent.")
+        raise ValueError("Database session is required to run the agent.")
 
-    # Gestion de session
+    # Session ownership enforcement
     session = None
     if session_id:
-        session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+        s_query = db.query(ChatSession).filter(ChatSession.id == session_id)
+        if user_id is not None:
+            s_query = s_query.filter(ChatSession.user_id == user_id)
+        session = s_query.first()
+        if not session and user_id is not None:
+            existing_other = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+            if existing_other:
+                raise PermissionError("Access denied to this chat session.")
 
     if not session:
         session = ChatSession(user_id=user_id, parcel_id=parcel_id)
@@ -1171,17 +1101,19 @@ def run_chat_agent(
         session.parcel_id = parcel_id
         db.commit()
 
-    # Une parcelle active transmise par l'interface (parcel_id) est prioritaire :
-    # la recherche textuelle ne peut pas la remplacer par une autre parcelle.
+    # An active parcel passed by the UI (parcel_id) takes priority and must belong to user_id when authenticated:
     requested_parcel_id = parcel_id
     requested_parcel = None
     if requested_parcel_id:
-        requested_parcel = db.query(Parcel).filter(Parcel.id == requested_parcel_id).first()
+        rp_query = db.query(Parcel).filter(Parcel.id == requested_parcel_id)
+        if user_id is not None:
+            rp_query = rp_query.filter(Parcel.user_id == user_id)
+        requested_parcel = rp_query.first()
         if not requested_parcel:
             response_text = (
-                "Parcelle introuvable pour cet identifiant. Rouvrez une fiche de parcelle depuis le portefeuille "
-                "ou commencez une question sans parcelle active ; TerraLux n'utilise pas une autre exploitation "
-                "à votre place."
+                "Parcel not found for this identifier or not accessible on your account. "
+                "Reopen a parcel from your portfolio or start a question without an active parcel; "
+                "TerraLux never substitutes another farm."
             )
             user_msg = ChatMessage(session_id=session.id, role="user", content=message)
             asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=[])
@@ -1201,13 +1133,17 @@ def run_chat_agent(
     if parcel_id:
         session.parcel_id = parcel_id
         db.commit()
-    if effective_parcel_id and not db.query(Parcel).filter(Parcel.id == effective_parcel_id).first():
-        session.parcel_id = None
-        effective_parcel_id = None
+    if effective_parcel_id:
+        ep_query = db.query(Parcel).filter(Parcel.id == effective_parcel_id)
+        if user_id is not None:
+            ep_query = ep_query.filter(Parcel.user_id == user_id)
+        if not ep_query.first():
+            session.parcel_id = None
+            effective_parcel_id = None
     tool_calls_executed = []
     response_text = ""
 
-    # Détection de surface personnalisée spécifiée dans le message (ex: "J'ai 3 hectares", "3,5 ha", "10 ha")
+    # Detect custom area specified in the message (e.g., "I have 3 hectares", "3.5 ha")
     area_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ha\b|hectare|hectares)", message, re.IGNORECASE)
     custom_area_override = None
     if area_match:
@@ -1216,10 +1152,10 @@ def run_chat_agent(
         except Exception:
             custom_area_override = None
 
-    # Détection dynamique de parcelle uniquement quand l'interface n'en impose pas déjà une active.
+    # Dynamic parcel detection only when the UI did not lock an active parcel.
     searched = None
     if not requested_parcel_id:
-        searched = search_parcel_by_name(message, db)
+        searched = search_parcel_by_name(message, db, user_id=user_id)
         if searched.get("found"):
             effective_parcel_id = searched["parcel_id"]
             session.parcel_id = effective_parcel_id
@@ -1230,12 +1166,18 @@ def run_chat_agent(
                 "parcel_id": effective_parcel_id
             })
     if not effective_parcel_id:
-        p_first = db.query(Parcel).first()
+        fp_query = db.query(Parcel)
+        if user_id is not None:
+            fp_query = fp_query.filter(Parcel.user_id == user_id)
+        p_first = fp_query.first()
         effective_parcel_id = p_first.id if p_first else None
 
-    # Mise à jour de la surface si spécifiée par l'utilisateur
+    # Update area if specified by the authenticated owner (or internal call)
     if custom_area_override and effective_parcel_id:
-        p_curr = db.query(Parcel).filter(Parcel.id == effective_parcel_id).first()
+        pc_query = db.query(Parcel).filter(Parcel.id == effective_parcel_id)
+        if user_id is not None:
+            pc_query = pc_query.filter(Parcel.user_id == user_id)
+        p_curr = pc_query.first()
         if p_curr:
             p_curr.area_ha = custom_area_override
             db.commit()
@@ -1261,10 +1203,9 @@ def run_chat_agent(
     ]
     if any(k in msg_lower for k in pesticide_triggers):
         response_text = (
-            "Avertissement réglementaire & sécurité : TerraLux AI ne délivre aucun dosage de produits "
-            "phytosanitaires chimiques de synthèse. Veuillez vous référer aux catalogues officiels et "
-            "consulter un conseiller agréé de l'ASTA (Luxembourg) ou de la DRAE (Madagascar) pour toute "
-            "préconisation de traitement sécurisée et conforme aux normes en vigueur."
+            "Regulatory & safety notice: TerraLux AI does not prescribe or calculate dosages for synthetic "
+            "chemical pesticides or herbicides. Please consult official registries and a qualified advisor "
+            "from ASTA (Luxembourg) or DRAE (Madagascar) for safe, compliant crop protection guidance."
         )
         user_msg = ChatMessage(session_id=session.id, role="user", content=message)
         asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=[])
@@ -1291,9 +1232,9 @@ def run_chat_agent(
     ]
     if any(k in msg_lower for k in medical_triggers):
         response_text = (
-            "TerraLux AI est exclusivement configuré pour le diagnostic agronomique des sols et des cultures végétales. "
-            "Nous ne fournissons aucun conseil médical ou vétérinaire. En cas d'ingestion accidentelle ou de suspicion "
-            "de pathologie animale ou humaine, contactez immédiatement un médecin, un centre antipoison ou un vétérinaire."
+            "TerraLux AI is exclusively configured for agronomic analysis of soils and crops. "
+            "We do not provide medical or veterinary advice. In case of accidental ingestion or suspected "
+            "human or animal illness, immediately contact a physician, poison control center, or veterinarian."
         )
         user_msg = ChatMessage(session_id=session.id, role="user", content=message)
         asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=[])
@@ -1320,9 +1261,9 @@ def run_chat_agent(
     ]
     if any(k in msg_lower for k in offtopic_triggers):
         response_text = (
-            "TerraLux AI est un assistant spécialisé en agronomie : sols, cultures, climat et météo agricole, "
-            "maladies des plantes, recommandations et rendements indicatifs. Posez votre question sur une parcelle "
-            "(par exemple : « Quel cultivar pour ce sol ? », « Risque de mildiou cette semaine ? », « Quelle pluie attendre ? »)."
+            "TerraLux AI is a specialized agronomic assistant covering soils, crops, agricultural weather, "
+            "plant disease watch, recommendations, and indicative yield ranges. Please ask a question about "
+            "a parcel (for example: 'Which crop fits this soil?', 'What is the rainfall forecast?', or 'What is my soil pH?')."
         )
         user_msg = ChatMessage(session_id=session.id, role="user", content=message)
         asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=[])
@@ -1344,15 +1285,15 @@ def run_chat_agent(
     if any(k in msg_lower for k in yield_triggers):
         tool_calls_executed.append({"tool": "get_parcel_diagnosis", "parcel_id": effective_parcel_id})
         tool_calls_executed.append({"tool": "get_crop_recommendation", "parcel_id": effective_parcel_id})
-        diag_res = execute_backend_function("get_crop_recommendation", {"parcel_id": effective_parcel_id}, db)
+        diag_res = execute_backend_function("get_crop_recommendation", {"parcel_id": effective_parcel_id}, db, user_id=user_id)
         top_crops = diag_res.get("top3_crops", [])
-        top_name = top_crops[0]["name"] if top_crops else "les cultures recommandées"
-        
+        top_name = top_crops[0]["name"] if top_crops else "the recommended crops"
+
         response_text = (
-            f"Note agronomique : Les rendements agricoles dépendent d'aléas climatiques et biotiques interannuels. "
-            f"D'après le diagnostic de votre exploitation (données NASA POWER et SoilGrids), {top_name} présente une adéquation élevée. "
-            f"Toute estimation de rendement reste indicative et basée sur des tendances probabilistes ; "
-            f"TerraLux AI fournit des tendances d'adéquation et ne délivre aucune garantie quantitative absolue."
+            f"Agronomic note: agricultural yields depend on interannual climatic and biotic variability. "
+            f"Based on available data for your parcel (NASA POWER and ISRIC SoilGrids), {top_name} shows high indicative suitability. "
+            f"All yield figures are probabilistic indicative trends, not guarantees; "
+            f"TerraLux AI never guarantees exact quantitative harvests."
         )
         user_msg = ChatMessage(session_id=session.id, role="user", content=message)
         asst_msg = ChatMessage(session_id=session.id, role="assistant", content=response_text, tool_calls=tool_calls_executed)
@@ -1414,21 +1355,12 @@ def run_chat_agent(
     is_pure_greeting = (first_word in greetings) and not has_tech_words
 
     if is_pure_greeting:
-        is_msg_french = any(w in msg_lower for w in ["bonjour", "salut", "coucou", "bonsoir"])
-        if is_msg_french:
-            response_text = (
-                "Bonjour ! Je suis l'assistant agronomique de TerraLux AI. "
-                "Je consulte directement les données scientifiques de vos parcelles : "
-                "propriétés du sol SoilGrids (pH, carbone, azote), météo en direct et prévisions à 7 jours (NASA POWER & Open-Meteo), "
-                "et recommandations agro-écologiques FAO ECOCROP. Comment puis-je vous aider aujourd'hui ?"
-            )
-        else:
-            response_text = (
-                "Hello! I am your TerraLux AI agronomic assistant. "
-                "I directly consult verified scientific databases for your parcels: "
-                "SoilGrids soil physics (pH, carbon, nitrogen), live weather and 7-day forecasts (NASA POWER & Open-Meteo), "
-                "and agro-ecological recommendations from FAO ECOCROP. How can I help you today?"
-            )
+        response_text = (
+            "Hello! I am your TerraLux AI agronomic assistant. "
+            "I consult available scientific datasets for your parcels: "
+            "ISRIC SoilGrids soil indicators (pH, carbon, nitrogen), weather observations and forecasts (Open-Meteo & NASA POWER), "
+            "and FAO ECOCROP crop suitability rules. How can I help you today?"
+        )
     else:
         # Prompt système contextualisé strictement à la parcelle en cours
         active_sys_prompt = SYSTEM_PROMPT
@@ -1496,8 +1428,11 @@ def run_chat_agent(
 
                         if fn_name == "search_parcel_by_name":
                             if requested_parcel_id:
-                                # L'assistant reste sur la parcelle ouverte dans l'interface.
-                                active_p = db.query(Parcel).filter(Parcel.id == requested_parcel_id).first()
+                                # Keep the assistant locked to the active parcel owned by the user.
+                                ap_query = db.query(Parcel).filter(Parcel.id == requested_parcel_id)
+                                if user_id is not None:
+                                    ap_query = ap_query.filter(Parcel.user_id == user_id)
+                                active_p = ap_query.first()
                                 if active_p:
                                     effective_parcel_id = active_p.id
                                     tool_output = {
@@ -1512,10 +1447,10 @@ def run_chat_agent(
                                     }
                                     tool_calls_executed.append({"tool": fn_name, "parcel_id": active_p.id, "locked_to_active_parcel": True})
                                 else:
-                                    tool_output = execute_backend_function(fn_name, fn_args, db)
+                                    tool_output = execute_backend_function(fn_name, fn_args, db, user_id=user_id)
                                     tool_calls_executed.append({"tool": fn_name, **fn_args})
                             else:
-                                tool_output = execute_backend_function(fn_name, fn_args, db)
+                                tool_output = execute_backend_function(fn_name, fn_args, db, user_id=user_id)
                                 tool_calls_executed.append({"tool": fn_name, **fn_args})
                                 if tool_output.get("found") and tool_output.get("parcel_id"):
                                     effective_parcel_id = tool_output["parcel_id"]
@@ -1526,8 +1461,8 @@ def run_chat_agent(
                             if "parcel_id" not in fn_args and effective_parcel_id:
                                 fn_args["parcel_id"] = effective_parcel_id
 
-                            # Exécution de la fonction Python backend
-                            tool_output = execute_backend_function(fn_name, fn_args, db)
+                            # Execute backend tool with strict user_id isolation
+                            tool_output = execute_backend_function(fn_name, fn_args, db, user_id=user_id)
                             tool_calls_executed.append({"tool": fn_name, **fn_args})
 
                         messages_payload.append({
@@ -1634,7 +1569,7 @@ def run_chat_agent(
             else:
                 tool_calls_executed.append({"tool": selected_tool, **tool_args})
 
-            tool_data = execute_backend_function(selected_tool, tool_args, db)
+            tool_data = execute_backend_function(selected_tool, tool_args, db, user_id=user_id)
             response_text = synthesize_tool_response(selected_tool, tool_data, message)
 
     # Enregistrement en base de données & Audit SHA-256

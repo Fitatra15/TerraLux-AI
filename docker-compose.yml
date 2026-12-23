@@ -55,8 +55,9 @@ services:
         condition: service_started
     environment:
       - DATABASE_URL=postgresql://terralux:terralux_secret@db:5432/terralux_db
-      - JWT_SECRET=terralux_super_secret_jwt_key_hackathon_2026
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - JWT_ALGORITHM=HS256
+      - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:5173","http://localhost:8000"]}
       - MINIO_ENDPOINT=minio:9000
       - MINIO_ACCESS_KEY=terralux_minio_admin
       - MINIO_SECRET_KEY=terralux_minio_secret_2026

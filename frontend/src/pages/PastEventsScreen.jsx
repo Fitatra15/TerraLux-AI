@@ -16,6 +16,7 @@ export default function PastEventsScreen() {
   const [dynamicEvents, setDynamicEvents] = useState([]);
   const [tavilySources, setTavilySources] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [activeEvent, setActiveEvent] = useState(null);
 
   // High-frequency Vegetation Index (NDVI) simulation calibrated with NASA POWER & IBTrACS events
@@ -42,28 +43,41 @@ export default function PastEventsScreen() {
 
   useEffect(() => {
     async function loadData() {
+      if (!id) {
+        setParcel(null);
+        setDynamicEvents([]);
+        setTavilySources([]);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
-        const targetId = id || 'demo';
-        
+        setError(null);
+
         // 1. Fetch parcel info
-        try {
-          const p = await cachedGet(`/parcels/${targetId}`);
-          setParcel(p);
-        } catch (e) {
-          console.warn("Could not load parcel details:", e);
-        }
+        const p = await cachedGet(`/parcels/${id}`);
+        setParcel(p);
 
         // 2. Fetch live dynamic events from Tavily + NASA fusion
-        try {
-          const res = await apiClient.get(`/parcels/${targetId}/dynamic-events`);
-          if (res.data && Array.isArray(res.data.events)) {
-            setDynamicEvents(res.data.events);
-            setTavilySources(res.data.tavily_sources || []);
-          }
-        } catch (e) {
-          console.warn("Could not load dynamic events:", e);
+        const res = await apiClient.get(`/parcels/${id}/dynamic-events`);
+        if (res.data && Array.isArray(res.data.events)) {
+          setDynamicEvents(res.data.events);
+          setTavilySources(res.data.tavily_sources || []);
+        } else {
+          setDynamicEvents([]);
+          setTavilySources([]);
         }
+      } catch (e) {
+        console.warn("Could not load dynamic events:", e);
+        setParcel(null);
+        setDynamicEvents([]);
+        setTavilySources([]);
+        setError(
+          e?.response?.data?.detail ||
+          "Historical event data unavailable for this parcel."
+        );
       } finally {
         setLoading(false);
       }
@@ -129,15 +143,35 @@ export default function PastEventsScreen() {
             </div>
 
             <div className="flex items-center gap-2">
-              <Link
-                to={`/passport/${id || 'p-antsiranana'}`}
-                className="px-5 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black font-semibold text-xs font-mono shadow-glow-mint transition-all flex items-center gap-1.5"
-              >
-                <Award className="w-3.5 h-3.5" />
-                <span>View Resilience Passport</span>
-              </Link>
+              {id ? (
+                <Link
+                  to={`/passport/${id}`}
+                  className="px-5 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black font-semibold text-xs font-mono shadow-glow-mint transition-all flex items-center gap-1.5"
+                >
+                  <Award className="w-3.5 h-3.5" />
+                  <span>View Resilience Passport</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/portfolio"
+                  className="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-xs font-mono transition-all flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Select a parcel</span>
+                </Link>
+              )}
             </div>
           </div>
+          {!loading && !id && (
+            <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 text-xs font-mono text-slate-300">
+              No parcel selected. Open a parcel from your portfolio to load its historical events.
+            </div>
+          )}
+          {!loading && error && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-mono text-amber-200">
+              {error}
+            </div>
+          )}
         </div>
 
         {/* ======================================================== */}

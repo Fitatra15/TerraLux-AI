@@ -11,8 +11,9 @@ class HealthResponse(BaseModel):
 class UserRegister(BaseModel):
     email: EmailStr
     password: str
-    role: str = Field(default="farmer", pattern="^(farmer|government|ngo)$")
-    language: str = "fr"
+    # Public registration is restricted to 'farmer'. Institutional roles require admin provisioning.
+    role: str = Field(default="farmer", pattern="^farmer$")
+    language: str = "en"
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -67,6 +68,18 @@ class ParcelPhotoOut(BaseModel):
     url: str
     photo_type: Optional[str] = "leaf"
     caption: Optional[str] = None
+    taken_at: Optional[datetime] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+class ParcelPhotoItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    parcel_id: str
+    url: str
+    photo_type: Optional[str] = "leaf"
+    caption: Optional[str] = None
+    size_bytes: Optional[int] = None
     taken_at: Optional[datetime] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None

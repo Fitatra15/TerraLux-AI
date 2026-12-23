@@ -27,11 +27,24 @@ def test_tavily_search_dynamic():
     assert "url" in first_result and first_result["url"].startswith("http")
     assert "title" in first_result
 
-def test_dynamic_restoration_plan_endpoint(db_session):
-    """Verify GET /api/restoration/plan returns zero hardcoded species and live Tavily sources."""
-    resp = client.get("/api/restoration/plan")
+def test_dynamic_restoration_plan_endpoint(db_session, user_a):
+    """Verify GET /api/restoration/plan returns zero hardcoded species and live Tavily sources for an owned parcel."""
+    user_a_id, headers_a = user_a
+    parcel = Parcel(
+        user_id=user_a_id,
+        name="Restoration Plan Test Parcel",
+        latitude=-12.2794,
+        longitude=49.2914,
+        country="MDG",
+        region="Diana",
+        area_ha=4.0,
+    )
+    db_session.add(parcel)
+    db_session.commit()
+    resp = client.get("/api/restoration/plan", headers=headers_a)
     assert resp.status_code == 200, resp.text
     data = resp.json()
+    assert data["parcel"]["id"] == parcel.id
     assert "recommended_species" in data
     assert len(data["recommended_species"]) >= 3
     for sp in data["recommended_species"]:
@@ -40,9 +53,9 @@ def test_dynamic_restoration_plan_endpoint(db_session):
         assert "soil_compatibility_score" in sp
         assert "drought_resistance" in sp
 
-def test_dynamic_dashboard_summary_endpoint():
+def test_dynamic_dashboard_summary_endpoint(auth_headers):
     """Verify GET /api/dashboard/dynamic-summary returns live web trends and real parcel counts."""
-    resp = client.get("/api/dashboard/dynamic-summary")
+    resp = client.get("/api/dashboard/dynamic-summary", headers=auth_headers)
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert "total_parcels" in data
@@ -50,21 +63,34 @@ def test_dynamic_dashboard_summary_endpoint():
     assert len(data["executive_summary"]) > 20
     assert "live_web_insights" in data
 
-def test_dynamic_past_events_endpoint(db_session):
+def test_dynamic_past_events_endpoint(db_session, user_a):
     """Verify GET /api/parcels/{id}/dynamic-events returns historical shocks fused with web."""
-    parcel = db_session.query(Parcel).first()
-    pid = parcel.id if parcel else "demo-diana"
-    resp = client.get(f"/api/parcels/{pid}/dynamic-events")
+    user_a_id, headers_a = user_a
+    parcel = Parcel(
+        user_id=user_a_id,
+        name="Dynamic Events Test Parcel",
+        latitude=-12.2794,
+        longitude=49.2914,
+        country="MDG",
+        region="Diana",
+        area_ha=3.0,
+    )
+    db_session.add(parcel)
+    db_session.commit()
+    pid = parcel.id
+    resp = client.get(f"/api/parcels/{pid}/dynamic-events", headers=headers_a)
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert "events" in data
     assert len(data["events"]) > 0
     assert any("title" in e for e in data["events"])
 
-def test_parcel_delete_cascade_endpoint(db_session):
-    """Verify DELETE /api/parcels/{id} removes the parcel and cascades to related records."""
-    # Create test parcel
+def test_parcel_delete_cascade_endpoint(db_session, user_a):
+    """Verify DELETE /api/parcels/{id} removes the owned parcel and cascades to related records."""
+    user_a_id, headers_a = user_a
+    # Create test parcel owned by user_a
     test_p = Parcel(
+        user_id=user_a_id,
         name="Temporary Delete Test Parcel",
         latitude=49.61,
         longitude=6.13,
@@ -79,8 +105,8 @@ def test_parcel_delete_cascade_endpoint(db_session):
     # Verify exists
     assert db_session.query(Parcel).filter(Parcel.id == target_id).first() is not None
 
-    # Delete via API
-    resp = client.delete(f"/api/parcels/{target_id}")
+    # Delete via API as owner
+    resp = client.delete(f"/api/parcels/{target_id}", headers=headers_a)
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "success"
 

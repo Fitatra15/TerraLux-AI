@@ -175,9 +175,9 @@ def run_backtesting(db: Session, engine_version: str = "rules-v2") -> Dict[str, 
         f"NON PRÊT POUR LE PILOTE (Top-3: {top3_acc}% < seuil 70%)"
     )
 
-    # Sauvegarder le run dans la table backtest_runs
-    report_filename = f"reports/backtest_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.html"
-    os.makedirs("reports", exist_ok=True)
+    # Save backtest run via StorageBackend
+    from app.storage import get_storage_backend
+    report_key = f"backtest_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.html"
 
     run_record = BacktestRun(
         engine_version=engine_version,
@@ -185,7 +185,7 @@ def run_backtesting(db: Session, engine_version: str = "rules-v2") -> Dict[str, 
         top1_accuracy=top1_acc,
         top3_accuracy=top3_acc,
         mrr=mrr_val,
-        report_path=report_filename,
+        report_path=None,
         metrics_breakdown={
             "top1_accuracy": top1_acc,
             "top3_accuracy": top3_acc,
@@ -196,14 +196,18 @@ def run_backtesting(db: Session, engine_version: str = "rules-v2") -> Dict[str, 
     )
     db.add(run_record)
     db.commit()
+    db.refresh(run_record)
 
-    # Génération du rapport HTML autonome
+    # Generate standalone HTML report with real run ID
     html_content = generate_html_report(
         run_record.id, engine_version, n_total, top1_acc, top3_acc,
         mrr_val, recommendation_status, best_cases, worst_cases
     )
-    with open(report_filename, "w", encoding="utf-8") as f:
-        f.write(html_content)
+    reports_storage = get_storage_backend("reports")
+    stored_ref = reports_storage.put_bytes(report_key, html_content.encode("utf-8"), content_type="text/html; charset=utf-8")
+    run_record.report_path = stored_ref
+    db.add(run_record)
+    db.commit()
 
     return {
         "run_id": run_record.id,
@@ -214,7 +218,7 @@ def run_backtesting(db: Session, engine_version: str = "rules-v2") -> Dict[str, 
         "mrr": mrr_val,
         "is_pilot_ready": is_pilot_ready,
         "status": recommendation_status,
-        "report_path": report_filename,
+        "report_path": stored_ref,
         "best_cases_count": len(best_cases),
         "worst_cases_count": len(worst_cases)
     }

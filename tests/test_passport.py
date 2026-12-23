@@ -74,15 +74,27 @@ def test_compute_passport_and_pdf_generation():
     finally:
         db.close()
 
-def test_passport_api_endpoints_and_verification():
-    """Vérifie les endpoints REST et la vérification publique par hash."""
+def test_passport_api_endpoints_and_verification(user_a):
+    """Vérifie les endpoints REST authentifiés et la vérification publique par hash."""
+    user_a_id, headers_a = user_a
     db = SessionLocal()
     try:
-        p = db.query(Parcel).first()
+        p = Parcel(
+            user_id=user_a_id,
+            name="Passport API Parcel",
+            latitude=-12.2794,
+            longitude=49.2914,
+            country="MDG",
+            region="Diana",
+            area_ha=3.5,
+        )
+        db.add(p)
+        db.commit()
+        db.refresh(p)
         parcel_id = p.id
 
         # 1. Génération via POST /passport/{id}
-        resp = client.post(f"/passport/{parcel_id}")
+        resp = client.post(f"/passport/{parcel_id}", headers=headers_a)
         assert resp.status_code == 200, resp.text
         data = resp.json()
         assert data["status"] == "success"
@@ -91,7 +103,7 @@ def test_passport_api_endpoints_and_verification():
         hash_code = data["content_hash"]
 
         # 2. Téléchargement PDF
-        resp_pdf = client.get(f"/passport/{parcel_id}/pdf")
+        resp_pdf = client.get(f"/passport/{parcel_id}/pdf", headers=headers_a)
         assert resp_pdf.status_code == 200
         assert resp_pdf.headers.get("content-type") == "application/pdf"
 
@@ -100,7 +112,7 @@ def test_passport_api_endpoints_and_verification():
         assert resp_verify.status_code == 200
         v_data = resp_verify.json()
         assert v_data["verified"] is True
-        assert v_data["certification_status"].startswith("VÉRIFIÉ")
+        assert v_data["certification_status"].startswith("VERIFIED")
         assert v_data["parcel_id"] == parcel_id
         assert v_data["cryptographic_hash"] == hash_code
 

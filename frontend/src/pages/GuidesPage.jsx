@@ -36,7 +36,7 @@ export default function GuidesPage() {
       icon: Sprout,
       badge: "FAO ECOCROP & Margins",
       color: "text-amber-400",
-      cta: { text: t('actions.view_details'), to: '/parcel/845ef4e9-b776-40b4-af77-c84510862b1e' }
+      cta: { text: t('actions.view_details'), to: '/portfolio' }
     },
     {
       step: 4,

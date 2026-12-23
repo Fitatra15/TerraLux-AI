@@ -136,17 +136,20 @@ class DynamicDataEngine:
         }
 
     @classmethod
-    def get_dynamic_restoration_plan(cls, parcel_id: str, db: Session) -> Dict[str, Any]:
+    def get_dynamic_restoration_plan(cls, parcel_id: str, db: Session, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Dynamically discovers restoration tree species from Tavily web search,
         contextualized strictly by the parcel's soil physics, slope, elevation, and eco-region.
-        Zero hardcoded species. Strictly filters out tropical species for Luxembourg and
-        European temperate species for Madagascar.
+        Zero fallback to another user's parcel.
         """
-        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
+        parcel = None
+        if parcel_id:
+            p_query = db.query(Parcel).filter(Parcel.id == parcel_id)
+            if user_id is not None:
+                p_query = p_query.filter(Parcel.user_id == user_id)
+            parcel = p_query.first()
         if not parcel:
-            # Fallback to the first available parcel
-            parcel = db.query(Parcel).first()
+            raise ValueError("No parcel available for this user.")
 
         # Strict country detection from GPS coordinates
         if parcel and parcel.latitude is not None and parcel.latitude < 0:
@@ -273,14 +276,18 @@ class DynamicDataEngine:
         }
 
     @classmethod
-    def get_dynamic_dashboard_summary(cls, db: Session) -> Dict[str, Any]:
+    def get_dynamic_dashboard_summary(cls, db: Session, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Synthesizes real-time macro-agricultural indicators and executive summaries
-        by querying Tavily for live 2026 climate and agricultural trends.
+        strictly scoped to the authenticated user's parcels.
         """
-        parcels = db.query(Parcel).all()
+        p_query = db.query(Parcel)
+        if user_id is not None:
+            p_query = p_query.filter(Parcel.user_id == user_id)
+        parcels = p_query.all()
         total_parcels = len(parcels)
-        total_area = round(sum(getattr(p, "area_ha", 0.0) or 0.0 for p in parcels), 1)
+        total_area = round(sum(float(getattr(p, "area_ha", 0.0) or 0.0) for p in parcels), 1)
+        owned_parcel_ids = [p.id for p in parcels]
 
         lux_count = sum(1 for p in parcels if p.country == "LUX")
         mdg_count = sum(1 for p in parcels if p.country == "MDG")
@@ -289,25 +296,32 @@ class DynamicDataEngine:
         tavily_macro = cls.search_tavily("agricultural climate resilience crop price trends 2026 Luxembourg and Madagascar", max_results=3)
 
         web_insights = [r.get("content", "")[:160] + "..." for r in tavily_macro.get("results", [])]
-        summary_text = (
-            f"Across {total_parcels} registered parcels spanning {total_area} hectares ({lux_count} in Luxembourg, {mdg_count} in Madagascar Diana), "
-            f"TerraLux AI continuously synthesizes satellite observations and live market intelligence. "
-            f"Recent live trends highlight the strategic value of resilient crop rotation (e.g. rapeseed in Luxembourg to mitigate fertilizer inflation, "
-            f"and cassava/moringa in Diana to withstand cyclical tropical weather patterns)."
-        )
+        if total_parcels > 0:
+            summary_text = (
+                f"Across your {total_parcels} registered parcel(s) spanning {total_area} hectares ({lux_count} in Luxembourg, {mdg_count} in Madagascar Diana), "
+                f"TerraLux AI synthesizes available observations and market context. "
+                f"Regional trends highlight resilient crop rotation (e.g. rapeseed in Luxembourg, "
+                f"cassava/moringa in Diana under variable tropical weather patterns)."
+            )
+        else:
+            summary_text = (
+                "No parcels are registered on your account yet. Add a parcel to compute "
+                "your personal surface area, soil indicators, and agro-climatic summary."
+            )
 
-        # Real operational aggregates (no inflated hardcoded defaults)
-        from app.models import User
-        farmer_count = db.query(User).count()
-        active_farmers = farmer_count if farmer_count > 0 else total_parcels
+        active_farmers = 1 if (user_id is not None and total_parcels > 0) else (0 if user_id is not None else total_parcels)
 
-        richness_values = [
-            s.richness_index for s in db.query(SoilProfile).all()
-            if s.richness_index is not None
-        ]
+        if owned_parcel_ids:
+            richness_values = [
+                s.richness_index
+                for s in db.query(SoilProfile).filter(SoilProfile.parcel_id.in_(owned_parcel_ids)).all()
+                if s.richness_index is not None
+            ]
+        else:
+            richness_values = []
         average_soil_health = (
             round(sum(richness_values) / len(richness_values), 1)
-            if richness_values else 78.4
+            if richness_values else None
         )
 
         return {
@@ -315,7 +329,7 @@ class DynamicDataEngine:
             "total_area_ha": total_area,
             "active_farmers": active_farmers,
             "average_soil_health": average_soil_health,
-            "data_mode": "live" if total_parcels > 0 else "demo",
+            "data_mode": "live" if total_parcels > 0 else "empty",
             "executive_summary": summary_text,
             "live_web_insights": web_insights,
             "sources": [r.get("url") for r in tavily_macro.get("results", []) if r.get("url")]

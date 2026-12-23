@@ -1,73 +1,73 @@
-# TerraLux AI — Note méthodologique (Phase 4)
+# TerraLux AI — Methodological Note (Phase 4)
 
-Version interne `rules-v2`. Ce document décrit exactement ce que calculent les modules, avec quelles sources, et les limites de confiance. Il ne constitue pas une certification externe.
+Internal version `rules-v2`. This document describes exactly what each module computes, which data sources are used, and the associated confidence limits. It does **not** constitute an external certification.
 
-## 1. Principes généraux de confiance
+## 1. General Trust Principles
 
-1. **Données réelles quand elles existent** : météo Open-Meteo, climat de référence NASA POWER, sols ISRIC SoilGrids, cultures FAO ECOCROP, événements NOAA IBTrACS.
-2. **Règles transparentes** : les scores et notes sont des combinaisons explicites de variables (sol, pente, altitude, pluie, température, risque cultural). Aucun modèle d'IA opaque ne produit une décision finale.
-3. **Étiquettes d'incertitude** : toute estimation porte `data_mode` (`live`, `reference_catalog`, `rule-engine-local`, `estimate`) et une source.
-4. **Absence de certification** : les grades, marges et bilans carbone sont des estimations internes. Ils ne remplacent pas un diagnostic agronomique, une assurance, une banque ou un registre carbone.
+1. **Real data when available**: Open-Meteo weather, NASA POWER climate reference, ISRIC SoilGrids soils, FAO ECOCROP crops, NOAA IBTrACS cyclone tracks.
+2. **Transparent rules**: scores and bands are explicit combinations of variables (soil, slope, elevation, rainfall, temperature, crop risk). No opaque AI model produces a final decision.
+3. **Uncertainty labels**: estimates carry `data_mode` (`live`, `reference_catalog`, `rule-engine-local`, `estimate`) and an explicit source.
+4. **No external certification**: grades, margins, and carbon balances are internal estimates. They do not replace an agronomic diagnosis, insurance underwriting, a bank credit assessment, or a carbon registry.
 
-## 2. Météo et climat (contrainte utilisateur)
+## 2. Weather and Climate (User Constraint)
 
-| Donnée | Source | Fenêtre utilisée | Limite affichée |
+| Data | Source | Window used | Displayed limit |
 |---|---|---|---|
-| Temps réel | Open-Meteo (API publique, CC BY 4.0) | Jours en cours | Observation locale, pas une prévision au-delà de 16 jours |
-| Prévision | Open-Meteo forecast | **1 à 16 jours maximum** | Au-delà de 16 jours : scénarios de stade, jamais de météo déterministe |
-| Référence climat | NASA POWER | **12 derniers mois glissants** (marge J-4) | Pas de moyenne historique ancienne comme décision ; la référence sert de calcul de comparaison |
-| Environnement récent | Open-Meteo historique court | 14 derniers jours | Tendance courte, pas une saison complète |
+| Real-time | Open-Meteo (public API, CC BY 4.0) | Current days | Local observation/model, not a deterministic forecast beyond 16 days |
+| Forecast | Open-Meteo forecast | **1 to 16 days maximum** | Beyond 16 days: crop-stage scenarios only, never deterministic weather |
+| Climate reference | NASA POWER | **Rolling last 12 months** (D-4 margin) | Not an old multi-decade average used as a decision; serves as a comparison reference |
+| Recent environment | Open-Meteo short history | Last 14 days | Short-term trend, not a full season |
 
-Stades culturaux couverts (3 à 38 mois et au-delà) : installation, végétatif, floraison, production/récolte, repos. Chaque fiche donne fenêtre de température/pluie acceptable et risques conditionnels.
+Crop stages covered (3 to 38 months and beyond): establishment, vegetative, flowering, production/harvest, dormancy. Each sheet lists acceptable temperature/rainfall windows and conditional risks.
 
-## 3. Sols et recommandations
+## 3. Soils and Recommendations
 
-- Sol : SoilGrids (pH, texture, argile, matière organique) croisé avec pente, altitude et géolocalisation.
-- Score de recommandation : somme pondérée de compatibilité climatique, compatibilité du sol, résistance au risque local et adéquation socio-économique. Poids affichés dans le code (`app/engine.py`) ; la note est une priorité d'essai, pas un rendement garanti.
-- Rendements affichés : fourchette de référence par culture ; aucune promesse de récolte.
+- Soil: SoilGrids (pH, texture, clay, organic matter) combined with slope, elevation, and geolocation.
+- Recommendation score: weighted sum of climatic compatibility, soil compatibility, local risk resistance, and socio-economic suitability. Weights are explicit in code (`app/engine.py`); the score is a trial priority, not a guaranteed yield.
+- Displayed yields: reference ranges per crop; never a harvest promise.
 
-## 4. Risques de maladies
+## 4. Disease Risks
 
-- Moteur de règles (`app/weather_service.py`) : association famille de culture × humidité/pluie récente × température × stade.
-- Sortie : niveau `Faible / Modéré / Élevé`, justification, source (`rule-based weather crop watch`), et observation requise (feuilles, sol).
-- Ce module **n'est pas un diagnostic phytosanitaire certifié** : confirmation par technicien ASTA (LU) / DRAE (MG) avant traitement. Les doses de pesticides ne sont jamais fournies par l'assistante.
+- Rule engine (`app/weather_service.py`): crop family × recent humidity/rainfall × temperature × growth stage.
+- Output: risk level (`Low / Moderate / High`), justification, source (`rule-based weather crop watch`), and required field observation (leaves, soil).
+- This module is **not a certified phytosanitary diagnosis**: confirm with an ASTA (LU) or DRAE (MG) technician before any treatment. Pesticide dosages are never provided by the assistant.
 
-## 5. Photos feuilles et sol
+## 5. Leaf and Soil Photos
 
-- Collecte et géolocalisation (`photo_type=leaf|soil`, légende, GPS, plafond 8 Mo).
-- Usage actuel : mémoire de parcelle, comparaison visuelle, support de discussion.
-- L'analyse fine d'anatomie foliaire et de texture de sol reste à renforcer (modèle de vision ou expert) ; aucune certitude d'identification d'espèce pathogène n'est revendiquée.
+- Collection and geolocation (`photo_type=leaf|soil`, caption, GPS, 10 MB upload cap, Pillow validation, server-side re-encoding with EXIF metadata stripped).
+- Current use: parcel memory, visual comparison, discussion support.
+- Fine-grained leaf anatomy and soil texture analysis remain to be strengthened (dedicated vision model in Mission 0.5 or human expert); no certainty of pathogen species identification is claimed.
 
-## 6. Économie et marchés
+## 6. Economics and Markets
 
-- Prix et coûts : références indicatives 2025-2026 par culture et pays, avec **fourchette haute/basse** et date de référence.
-- Conversion EUR/MGA : taux indicatif `EUR_TO_MGA = 5000` dans `app/economics.py`, à actualiser avant tout usage financier réel.
-- La marge est une simulation de planification : elle exclut taxes, assurance, transport, qualité marchande et variation de change.
-- Sans clé Tavily, aucun cours temps réel n'est prétendu.
+- Prices and costs: indicative 2025–2026 references per crop and country, with **low/high range** and reference date.
+- EUR/MGA conversion: indicative rate `EUR_TO_MGA = 5000` in `app/economics.py`, to be updated before any real financial use.
+- Margin is a planning simulation: it excludes taxes, insurance, transport, market quality grade, and FX volatility.
+- Without a Tavily key, no real-time market price is claimed.
 
-## 7. Reforestation et biomasse
+## 7. Reforestation and Biomass
 
-- Catalogue multi-usages par écozone (`app/restoration_service.py`) : bois, alimentation, médicinal, fourrage, brise-vent, sol/eau.
-- Biomasse : moyenne indicative `t CO₂/ha/an` × surface boisée estimée. **Non certifiée** : un crédit carbone exige un standard reconnu (VCS, Plan Vivo, REDD+) et un vérificateur tiers.
+- Multi-use catalog by ecozone (`app/restoration_service.py`): timber, food, medicinal, fodder, windbreak, soil/water protection.
+- Biomass: indicative average `t CO₂/ha/yr` × estimated wooded area. **Not certified**: any carbon credit requires a recognized standard (VCS, Plan Vivo, REDD+) and third-party verification.
 
-## 8. Assistante IA
+## 8. AI Assistant
 
-- Sans clé externe : `rule-engine-local`, réponses issues des outils parcelle, aucun appel réseau.
-- Avec clé Groq/OpenAI compatible : modèle externe gardé par les mêmes règles de périmètre (agronomie uniquement).
-- Refus systématiques : dosages phytosanitaires, médecine humaine/vétérinaire, sujets hors-agronomie, promesses de rendement.
-- Chaque réponse externe est tracée dans `llm_audit` (modèle, horodatage, session).
+- Without an external key: `rule-engine-local`, strictly English answers generated from parcel tools, no outbound network LLM call.
+- With a Groq/OpenAI-compatible key: external model constrained by the same strict scope rules (agronomy only, English output).
+- Systematic refusals: pesticide dosages, human/veterinary medicine, off-topic subjects, guaranteed yield promises.
+- Every assistant response is logged in `llm_audit` (model, timestamp, session).
 
-## 9. Tests et qualité
+## 9. Tests and Quality
 
-- Suite `pytest` : isolation par base SQLite temporaire, uploads temporaires, 69 tests au dernier état.
-- Backtest local : Top-1 20,8 %, Top-3 91,7 %, MRR 0,535 sur 24 lignes du jeu de démonstration ; ce n'est pas une validation statistique de production.
-- Avant mise en production : jeu de données réel plus large, calibration par experts, revue légale et sécurité.
+- `pytest` suite: isolated temporary SQLite database and temporary upload/report directories (reconciled worktree suite executed after final edits).
+- Local backtest: Top-1 20.8%, Top-3 91.7%, MRR 0.535 on 24 demo rows; this is **not** a production statistical validation.
+- Before production: larger real-world dataset, expert calibration, legal review, and security hardening.
 
-## 10. Sources publiques utilisées
+## 10. Public Data Sources Used
 
-- Open-Meteo — prévisions et observations (CC BY 4.0).
-- NASA POWER — agrométéorologie et climat de référence (domaine public).
-- ISRIC SoilGrids — propriétés de sol (CC BY 4.0).
-- FAO ECOCROP — critères de culture.
-- NOAA IBTrACS — trajectoires cyclones (domaine public).
-- Données locales indicatives : Statec/ASTA (LU), INSTAT/DRAE (MG), à vérifier auprès des services officiels.
+- Open-Meteo — forecasts and observations (CC BY 4.0).
+- NASA POWER — agrometeorology and climate reference (public domain).
+- ISRIC SoilGrids — soil properties (CC BY 4.0).
+- FAO ECOCROP — crop ecological criteria.
+- NOAA IBTrACS — cyclone tracks (public domain).
+- Indicative local references: Statec/ASTA (LU), INSTAT/DRAE (MG), to be verified with official services.

@@ -29,32 +29,38 @@ def simulate_stress_propagation(
     stress_type: str = "drought",
     duration_days: int = 30,
     country: Optional[str] = None,
-    db: Session = None
+    db: Session = None,
+    user_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Simule la cascade de stress territorial sur le graphe de parcelles :
-    - Détermine la vulnérabilité intrinsèque de chaque parcelle (sol, eau, exposition)
-    - Propage le stress aux parcelles voisines dans un rayon d'influence (< 15 km)
-    - Identifie les points de rupture critiques et le temps avant défaillance
-    - Génère la cartographie GeoJSON et les contre-mesures d'urgence.
+    - Lorsque user_id est fourni, limite strictement les parcelles à celles appartenant à user_id.
+    - Enregistre owner_user_id dans propagation_risk pour isoler les historiques sans migration de schéma.
     """
     if db is None:
         raise ValueError("Session de base de données requise pour la simulation.")
 
-    # 1. Sélection des parcelles cibles
+    # 1. Sélection des parcelles cibles (strictement cloisonnée si user_id est fourni)
     query = db.query(Parcel)
+    if user_id is not None:
+        query = query.filter(Parcel.user_id == user_id)
     if country:
         query = query.filter(Parcel.country == country)
     elif region:
         query = query.filter(Parcel.region.ilike(f"%{region}%"))
-    
+
     parcels = query.all()
     if not parcels:
-        # Fallback : charger toutes les parcelles du pays déduit
-        c_code = "MDG" if any(w in region.lower() for w in ["diana", "madagascar", "antsiranana", "ambanja", "nosy"]) else "LUX"
-        parcels = db.query(Parcel).filter(Parcel.country == c_code).all()
-        if not parcels:
-            parcels = db.query(Parcel).all()
+        if user_id is not None:
+            # Fallback STRICTEMENT limité aux parcelles du même utilisateur
+            owned_query = db.query(Parcel).filter(Parcel.user_id == user_id)
+            parcels = owned_query.all()
+        else:
+            # Appels internes/tests unitaires uniquement (sans user_id)
+            c_code = "MDG" if any(w in region.lower() for w in ["diana", "madagascar", "antsiranana", "ambanja", "nosy"]) else "LUX"
+            parcels = db.query(Parcel).filter(Parcel.country == c_code).all()
+            if not parcels:
+                parcels = db.query(Parcel).all()
 
     if not parcels:
         raise ValueError("Aucune parcelle trouvée pour lancer la simulation de rupture.")
@@ -218,6 +224,7 @@ def simulate_stress_propagation(
         stress_type=stress_type,
         vulnerability_score=avg_vulnerability,
         propagation_risk={
+            "owner_user_id": user_id,
             "duration_days": duration_days,
             "parcels_evaluated": len(parcels),
             "rupture_count": n_rupture,

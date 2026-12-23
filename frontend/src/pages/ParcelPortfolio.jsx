@@ -27,6 +27,7 @@ export default function ParcelPortfolio() {
   const navigate = useNavigate();
   const [parcels, setParcels] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [filterCountry, setFilterCountry] = useState('ALL');
 
@@ -43,64 +44,16 @@ export default function ParcelPortfolio() {
   const fetchParcels = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const data = await cachedGet('/parcels');
       setParcels(Array.isArray(data) ? data : []);
     } catch (e) {
-      console.error("Could not fetch parcels, fallback to reference points", e);
-      setParcels([
-        {
-          id: "845ef4e9-b776-40b4-af77-c84510862b1e",
-          name: "Antsiranana Agricultural Estate (Diana)",
-          country: "MDG",
-          region: "Diana",
-          latitude: -12.2794,
-          longitude: 49.2914,
-          area_ha: 14.8,
-          soil_type: "Ferralsol rhodi-lixique",
-          score: 69.6,
-          status: "Ready",
-          top_crops: ["Bourbon Vanilla", "Upland Rice", "Cassava"]
-        },
-        {
-          id: "95304210-d47a-4bef-9d28-d8a07f48dd8b",
-          name: "Luxembourg Central Farm",
-          country: "LUX",
-          region: "Gutland",
-          latitude: 49.6116,
-          longitude: 6.1319,
-          area_ha: 28.5,
-          soil_type: "Cambisol calcaro-eutrique",
-          score: 81.3,
-          status: "Ready",
-          top_crops: ["Winter Wheat", "Rapeseed", "Barley"]
-        },
-        {
-          id: "abc8c355-0775-463b-be1d-a705287617d6",
-          name: "Esch-sur-Alzette Domain",
-          country: "LUX",
-          region: "Minett",
-          latitude: 49.4958,
-          longitude: 5.9806,
-          area_ha: 19.2,
-          soil_type: "Luvisol haplique",
-          score: 78.4,
-          status: "Ready",
-          top_crops: ["Winter Rye", "Rustic Oats"]
-        },
-        {
-          id: "07c8c5d0-f66b-4aac-8a24-eb369b56c8ea",
-          name: "Ambilobe Foodcrop Estate",
-          country: "MDG",
-          region: "Diana",
-          latitude: -12.9167,
-          longitude: 49.0500,
-          area_ha: 32.0,
-          soil_type: "Vertisol pélic",
-          score: 76.1,
-          status: "Needs photo",
-          top_crops: ["Sugar Cane", "Tropical Maize"]
-        }
-      ]);
+      console.error("Could not fetch parcels:", e);
+      setParcels([]);
+      setLoadError(
+        e?.response?.data?.detail ||
+        "Unable to load your parcels right now."
+      );
     } finally {
       setLoading(false);
     }
@@ -251,6 +204,27 @@ export default function ParcelPortfolio() {
         {/* BENTO GRID (Asymmetric Luxury Layout)                    */}
         {/* ======================================================== */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+          {!loading && loadError && (
+            <div className="col-span-full glass-card rounded-3xl p-8 border border-amber-500/30 text-center space-y-3">
+              <p className="text-sm font-mono text-amber-200">{loadError}</p>
+              <button
+                onClick={fetchParcels}
+                className="px-5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-mono text-white transition-all"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && !loadError && filtered.length === 0 && (
+            <div className="col-span-full glass-card rounded-3xl p-10 border border-white/10 text-center space-y-3">
+              <p className="text-base font-serif text-white">No parcels available</p>
+              <p className="text-xs font-mono text-slate-400">
+                Register your first parcel to start an agronomic analysis.
+              </p>
+            </div>
+          )}
 
           {filtered.map((parcel, idx) => {
             const isHero = idx === 0;

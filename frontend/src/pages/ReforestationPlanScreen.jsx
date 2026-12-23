@@ -7,7 +7,7 @@ import {
   Leaf, Droplets, Wind, CheckCircle2, ArrowUpRight, ExternalLink,
   MapPin, Compass, Search, Globe
 } from 'lucide-react';
-import { apiClient } from '../api/client';
+import { apiClient, downloadAuthenticatedFile } from '../api/client';
 import { 
   getNasaGibsTileUrl, 
   NASA_GIBS_ATTRIBUTION, 
@@ -91,13 +91,17 @@ export default function ReforestationPlanScreen() {
     if (pid) apiClient.get(`/parcels/${pid}/gps-check`).then(r => setGps(r.data)).catch(() => setGps(null));
   }, [selectedParcelId]);
 
-  const handleExportPlan = () => {
+  const handleExportPlan = async () => {
+    const pid = planData?.parcel?.id;
+    if (!pid) return;
     setExporting(true);
-    setTimeout(() => {
-      const pid = planData?.parcel?.id || 'demo';
-      window.open(`/api/parcels/${pid}/report.pdf`, '_blank');
+    try {
+      await downloadAuthenticatedFile(`/parcels/${pid}/report.pdf`, `terralux_report_${String(pid).slice(0, 8)}.pdf`);
+    } catch (e) {
+      alert('Error downloading PDF report.');
+    } finally {
       setExporting(false);
-    }, 600);
+    }
   };
 
   const speciesList = planData?.recommended_species || [];

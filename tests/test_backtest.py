@@ -89,9 +89,9 @@ def test_backtest_accuracy_threshold():
     finally:
         db.close()
 
-def test_backtest_api_endpoints():
+def test_backtest_api_endpoints(auth_headers):
     """Vérifie l'exécution du backtest via l'API REST."""
-    resp = client.post("/backtest/run?engine_version=api-test-run")
+    resp = client.post("/backtest/run?engine_version=api-test-run", headers=auth_headers)
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert "top3_accuracy" in data
@@ -99,12 +99,12 @@ def test_backtest_api_endpoints():
     run_id = data["run_id"]
 
     # Test rapport HTML
-    resp_report = client.get(f"/backtest/report/{run_id}")
+    resp_report = client.get(f"/backtest/report/{run_id}", headers=auth_headers)
     assert resp_report.status_code == 200
     assert "text/html" in resp_report.headers.get("content-type", "")
 
     # Test historique
-    resp_history = client.get("/backtest/history")
+    resp_history = client.get("/backtest/history", headers=auth_headers)
     assert resp_history.status_code == 200
     history = resp_history.json()
     assert len(history) >= 1

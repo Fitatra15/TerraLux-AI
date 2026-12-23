@@ -16,7 +16,7 @@ def test_health_endpoint():
     assert data["status"] == "ok"
     assert "version" in data
 
-def test_create_parcel_country_detection():
+def test_create_parcel_country_detection(auth_headers):
     # Luxembourg City: 49.6116, 6.1319
     lux_payload = {
         "name": "Parcelle Kirchberg",
@@ -24,7 +24,7 @@ def test_create_parcel_country_detection():
         "longitude": 6.1319,
         "area_ha": 2.5
     }
-    lux_resp = client.post("/parcels", json=lux_payload)
+    lux_resp = client.post("/parcels", json=lux_payload, headers=auth_headers)
     assert lux_resp.status_code == 201
     lux_data = lux_resp.json()
     assert lux_data["country"] == "LUX"
@@ -36,18 +36,19 @@ def test_create_parcel_country_detection():
         "longitude": 49.2914,
         "area_ha": 5.0
     }
-    mdg_resp = client.post("/parcels", json=mdg_payload)
+    mdg_resp = client.post("/parcels", json=mdg_payload, headers=auth_headers)
     assert mdg_resp.status_code == 201
     mdg_data = mdg_resp.json()
     assert mdg_data["country"] == "MDG"
     assert "Diana" in (mdg_data["region"] or "")
 
-def test_recommendation_endpoint():
+def test_recommendation_endpoint(auth_headers):
     # Create parcel first
-    p_resp = client.post("/parcels", json={"latitude": -12.2794, "longitude": 49.2914})
+    p_resp = client.post("/parcels", json={"latitude": -12.2794, "longitude": 49.2914}, headers=auth_headers)
+    assert p_resp.status_code == 201
     p_id = p_resp.json()["id"]
 
-    rec_resp = client.get(f"/parcels/{p_id}/recommendation")
+    rec_resp = client.get(f"/parcels/{p_id}/recommendation", headers=auth_headers)
     assert rec_resp.status_code == 200
     data = rec_resp.json()
     assert len(data["top3"]) == 3

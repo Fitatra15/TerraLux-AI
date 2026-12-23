@@ -24,10 +24,10 @@ def test_render_config_is_valid_and_frankfurt():
 def test_methodology_and_legal_docs_present_with_honest_limits():
     meth = (ROOT / "docs" / "METHODOLOGIE.md").read_text(encoding="utf-8")
     legal = (ROOT / "docs" / "AVIS_JURIDIQUE_ET_CONFORMITE.md").read_text(encoding="utf-8")
-    assert "16 jours" in meth
-    assert "non certifié" in meth.lower()
+    assert "16 days" in meth
+    assert "not certified" in meth.lower()
     assert "ASTA" in legal and "DRAE" in legal
-    assert "crédit carbone" in legal.lower()
+    assert "carbon credit" in legal.lower()
 
 
 def test_photo_columns_migrate_on_existing_sqlite_database():
@@ -48,4 +48,4 @@ def test_economics_exposes_price_band_and_reference_date():
 
 def test_restoration_biomass_labeled_as_non_certified_estimate():
     source = (ROOT / "app" / "restoration_service.py").read_text(encoding="utf-8")
-    assert "non certifiée" in source
+    assert "not certified" in source.lower()

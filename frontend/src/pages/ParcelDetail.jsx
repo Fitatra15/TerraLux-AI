@@ -9,9 +9,10 @@ import {
   TrendingUp, DollarSign, ShieldCheck, Scale, AlertCircle, CloudSun
 } from 'lucide-react';
 
-import { cachedGet, apiClient } from '../api/client';
+import { cachedGet, apiClient, downloadAuthenticatedFile } from '../api/client';
 import ChatWidget from '../components/ChatWidget';
 import LeafDiagnoseModal from '../components/LeafDiagnoseModal';
+import AuthenticatedImage from '../components/AuthenticatedImage';
 import { 
   getNasaGibsTileUrl, 
   NASA_GIBS_ATTRIBUTION,
@@ -55,21 +56,8 @@ export default function ParcelDetail() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Parcel details
-      let pData;
-      try {
-        pData = await cachedGet(`/parcels/${id}`);
-      } catch {
-        pData = {
-          id: id,
-          name: 'Antsiranana Agricultural Estate (Diana)',
-          latitude: -12.2794,
-          longitude: 49.2914,
-          country: 'MDG',
-          region: 'Diana',
-          area_ha: 3.5
-        };
-      }
+      // 1. Parcel details (never substitute a fake fallback parcel)
+      const pData = await cachedGet(`/parcels/${id}`);
       setParcel(pData);
 
       // 2. Recommendations
@@ -149,7 +137,8 @@ export default function ParcelDetail() {
       await refreshPhotos();
     } catch (err) {
       console.warn('Photo upload failed', err);
-      alert("Impossible d'envoyer la photo (taille max 8 Mo).");
+      const detail = err?.response?.data?.detail;
+      alert(detail || 'Unable to upload photo (max 10 MB; JPEG, PNG, or WEBP only).');
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -213,15 +202,13 @@ export default function ParcelDetail() {
 
         {/* Diagnosis Trigger Button & PDF Export */}
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={`/api/parcels/${id}/report.pdf`}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            onClick={() => downloadAuthenticatedFile(`/parcels/${id}/report.pdf`, `terralux_report_${String(id).slice(0, 8)}.pdf`).catch(() => alert('Unable to download PDF report.'))}
             className="px-4 py-3 bg-forest-light hover:bg-forest text-sand rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm border border-forest transition-colors"
           >
             <FileText className="w-4 h-4 text-accent" />
             <span>PDF Report</span>
-          </a>
+          </button>
 
           <button
             onClick={() => setShowDiagnoseModal(true)}
@@ -705,8 +692,8 @@ export default function ParcelDetail() {
             )}
             <div className="grid grid-cols-3 gap-2">
               {photos.map((p) => (
-                <div key={p.photo_id} className="space-y-1">
-                  <img src={p.url} alt={p.caption || p.photo_type} className="w-full h-20 object-cover rounded-lg border border-gray-200" />
+                <div key={p.id || p.photo_id} className="space-y-1">
+                  <AuthenticatedImage url={p.url} alt={p.caption || p.photo_type} className="w-full h-20 object-cover rounded-lg border border-gray-200" />
                   <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${p.photo_type === 'soil' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{p.photo_type}</span>
                   {p.caption && <p className="text-[10px] text-gray-500 truncate">{p.caption}</p>}
                 </div>

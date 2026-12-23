@@ -1,6 +1,6 @@
 """
-TerraLux AI — Générateur de Rapport Agronomique PDF (ReportLab)
-Niveau 3 : Export PDF téléchargeable pour agriculteurs et institutions.
+TerraLux AI — Agronomic PDF Report Generator (ReportLab)
+Exports a downloadable parcel agronomic report in English.
 """
 import io
 from reportlab.lib.pagesizes import A4
@@ -13,10 +13,11 @@ from app.models import Parcel
 from app.engine import get_recommendation
 from app.soil_intelligence import get_soil_profile
 
+
 def generate_parcel_pdf(parcel_id: str, db: Session) -> bytes:
     parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
     if not parcel:
-        raise ValueError("Parcelle introuvable.")
+        raise ValueError("Parcel not found.")
 
     soil_data = get_soil_profile(parcel_id, db)
     recs = get_recommendation(parcel_id, db)
@@ -30,8 +31,6 @@ def generate_parcel_pdf(parcel_id: str, db: Session) -> bytes:
     )
 
     styles = getSampleStyleSheet()
-    
-    # Custom styles
     title_style = ParagraphStyle(
         'DocTitle',
         parent=styles['Normal'],
@@ -69,18 +68,16 @@ def generate_parcel_pdf(parcel_id: str, db: Session) -> bytes:
 
     elements = []
 
-    # Header
-    elements.append(Paragraph("TerraLux AI — Rapport d'Aide à la Décision", title_style))
-    elements.append(Paragraph("Système expert agronomique explicable, multimodal et contextuel", subtitle_style))
+    elements.append(Paragraph("TerraLux AI — Agronomic Decision Report", title_style))
+    elements.append(Paragraph("Internal rule-based agronomic summary (not an external certification)", subtitle_style))
     elements.append(Spacer(1, 10))
     elements.append(HRFlowable(width="100%", thickness=2, color=colors.HexColor('#1a4d2e'), spaceAfter=15))
 
-    # Parcel Info Table
     info_data = [
-        [Paragraph("<b>Identifiant :</b>", body_style), Paragraph(parcel.id, body_style),
-         Paragraph("<b>Pays / Région :</b>", body_style), Paragraph(f"{parcel.country or 'MDG'} ({parcel.region or 'Diana'})", body_style)],
-        [Paragraph("<b>Coordonnées GPS :</b>", body_style), Paragraph(f"[{parcel.latitude:.4f}, {parcel.longitude:.4f}]", body_style),
-         Paragraph("<b>Superficie :</b>", body_style), Paragraph(f"{parcel.area_ha or 1.0} ha", body_style)]
+        [Paragraph("<b>Parcel ID:</b>", body_style), Paragraph(parcel.id, body_style),
+         Paragraph("<b>Country / Region:</b>", body_style), Paragraph(f"{parcel.country or 'MDG'} ({parcel.region or 'N/A'})", body_style)],
+        [Paragraph("<b>GPS Coordinates:</b>", body_style), Paragraph(f"[{parcel.latitude:.4f}, {parcel.longitude:.4f}]", body_style),
+         Paragraph("<b>Area:</b>", body_style), Paragraph(f"{float(parcel.area_ha or 0.0):.2f} ha", body_style)]
     ]
     t_info = Table(info_data, colWidths=[90, 160, 90, 160])
     t_info.setStyle(TableStyle([
@@ -91,17 +88,16 @@ def generate_parcel_pdf(parcel_id: str, db: Session) -> bytes:
     elements.append(t_info)
     elements.append(Spacer(1, 15))
 
-    # Section 1 : Soil
-    elements.append(Paragraph("1. Profil & Indice de Richesse du Sol (SoilGrids v2.0)", heading_style))
+    elements.append(Paragraph("1. Soil Profile & Richness Index (SoilGrids v2.0)", heading_style))
     soil_props = soil_data.get("properties", {})
     soil_rows = [
-        ["Classification WRB", "Indice de Richesse", "pH (0-5cm)", "Carbone SOC", "Azote Total"],
+        ["WRB Class", "Richness Index", "pH (0-5 cm)", "Organic Carbon (SOC)", "Total Nitrogen"],
         [
-            soil_data.get("wrb_class", "Ferralsol"),
-            f"{soil_data.get('richness_index', 74)}/100 ({soil_data.get('richness_label', 'Bon')})",
-            str(soil_props.get("ph", {}).get("value", 5.8)),
-            f"{soil_props.get('soc', {}).get('value', 21.4)} g/kg",
-            f"{soil_props.get('nitrogen', {}).get('value', 1.6)} g/kg"
+            soil_data.get("wrb_class", "Unknown"),
+            f"{soil_data.get('richness_index', 'N/A')}/100 ({soil_data.get('richness_label', 'Estimate')})",
+            str(soil_props.get("ph", {}).get("value", "N/A")),
+            f"{soil_props.get('soc', {}).get('value', 'N/A')} g/kg",
+            f"{soil_props.get('nitrogen', {}).get('value', 'N/A')} g/kg"
         ]
     ]
     t_soil = Table(soil_rows, colWidths=[130, 110, 80, 90, 90])
@@ -116,26 +112,25 @@ def generate_parcel_pdf(parcel_id: str, db: Session) -> bytes:
     ]))
     elements.append(t_soil)
     elements.append(Spacer(1, 8))
-    elements.append(Paragraph(f"<b>Interprétation :</b> {soil_data.get('interpretation', '')}", body_style))
+    elements.append(Paragraph(f"<b>Interpretation:</b> {soil_data.get('interpretation', 'Data unavailable.')}", body_style))
     elements.append(Spacer(1, 15))
 
-    # Section 2 : Top 3 Crops
-    elements.append(Paragraph("2. Top 3 Recommandations de Cultures (FAO ECOCROP + NASA POWER)", heading_style))
+    elements.append(Paragraph("2. Top 3 Indicative Crop Recommendations (FAO ECOCROP + NASA POWER)", heading_style))
     for idx, crop in enumerate(recs):
-        crop_title = f"<b>#{idx+1} {crop.name}</b> ({crop.scientific_name}) — <b>Score : {crop.score}/100</b>"
+        crop_title = f"<b>#{idx+1} {crop.name}</b> ({crop.scientific_name}) — <b>Score: {crop.score}/100</b>"
         elements.append(Paragraph(crop_title, body_style))
         pos_txt = " • ".join(crop.reasons.positive[:2])
-        elements.append(Paragraph(f"<i>Justifications :</i> {pos_txt}", body_style))
+        elements.append(Paragraph(f"<i>Supporting factors:</i> {pos_txt}", body_style))
         if crop.reasons.rotation:
-            elements.append(Paragraph(f"<i>Rotation :</i> {crop.reasons.rotation}", body_style))
+            elements.append(Paragraph(f"<i>Rotation note:</i> {crop.reasons.rotation}", body_style))
         elements.append(Spacer(1, 6))
 
-    # Footer note
     elements.append(Spacer(1, 20))
     elements.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor('#bdc3c7'), spaceAfter=10))
     elements.append(Paragraph(
-        "Ce rapport est généré automatiquement par le moteur TerraLux AI à partir des observations satellitaires NASA POWER, "
-        "des bases ISRIC SoilGrids et des règles de rotation agronomiques. Document sous licence open-source.",
+        "This internal report is generated automatically by TerraLux AI from reference agro-climatic datasets "
+        "(NASA POWER, ISRIC SoilGrids, FAO ECOCROP) and rule-based logic. It does not replace field observation "
+        "or advice from a qualified agronomist.",
         ParagraphStyle('Footer', parent=styles['Normal'], fontName='Helvetica-Oblique', fontSize=7, textColor=colors.gray)
     ))
 

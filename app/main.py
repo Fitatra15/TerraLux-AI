@@ -2,7 +2,7 @@ import os
 import uuid
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from datetime import datetime, date, timezone
+from datetime import datetime, date
 
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Query
 from fastapi.responses import FileResponse
@@ -20,7 +20,7 @@ from app.models import (
 )
 from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
-    ParcelCreate, ParcelOut, ParcelPhotoOut,
+    ParcelCreate, ParcelOut, ParcelPhotoOut, ParcelPhotoItemOut,
     RecommendationResponse, CropRecommendationItem,
     EventOut, SoilProfileResponse, SoilPropertyItem,
     DiseaseRiskOut, DiagnosisResponse, ChatRequest, ChatResponse,
@@ -30,10 +30,19 @@ from app.schemas import (
 )
 from app.auth import (
     get_password_hash, verify_password, create_access_token,
-    get_current_user, get_current_user_optional
+    get_current_user, get_current_user_optional,
+    require_parcel_owner, require_chat_session_owner
 )
 from app.geo_detector import detect_country_and_region
 from app.engine import get_recommendation
+from app.photo_utils import (
+    safe_photo_path as _safe_photo_path,
+    delete_parcel_photo_records_and_files as _delete_parcel_photo_records_and_files,
+    read_upload_limited,
+    validate_and_sanitize_image,
+    save_sanitized_photo,
+    detect_media_type,
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -57,13 +66,12 @@ router = APIRouter()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=settings.CORS_ALLOW_CREDENTIALS,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
 
 
@@ -75,10 +83,10 @@ def health():
     return HealthResponse(status="ok", version=settings.VERSION)
 
 @router.get("/system/llm-status", tags=["System"])
-def llm_status():
+def llm_status(current_user: User = Depends(get_current_user)):
     """
-    Vérifie la configuration des clés API LLM (Groq, OpenAI, Ollama)
-    dans les variables d'environnement de Render ou du serveur local.
+    Vérifie la configuration des fournisseurs LLM (Groq, OpenAI, Ollama)
+    sans exposer de fragments de clés ni d'URLs internes.
     """
     groq_key = settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY")
     openai_key = settings.OPENAI_API_KEY or os.getenv("OPENAI_API_KEY")
@@ -92,44 +100,31 @@ def llm_status():
     elif ollama_url:
         active_provider = "ollama"
 
-    def mask_key(k: Optional[str]) -> Optional[str]:
-        if not k:
-            return None
-        if len(k) <= 8:
-            return "***"
-        return f"{k[:4]}...{k[-4:]}"
-
-    from app.chat_agent import ACTIVE_MODEL, EXTERNAL_LLM_AVAILABLE
-
     return {
         "status": "ok",
         "active_provider": active_provider,
-        "active_model": ACTIVE_MODEL,
-        "external_available": EXTERNAL_LLM_AVAILABLE,
+        "external_available": active_provider != "sovereign_autonomous_engine",
+        "active_model": settings.LLM_MODEL if active_provider != "sovereign_autonomous_engine" else "rule-engine-local",
         "mode": (
-            f"Connecté au LLM externe ({active_provider.upper()})"
+            f"Connected to external LLM ({active_provider.upper()})"
             if active_provider != "sovereign_autonomous_engine"
-            else "Moteur Souverain Local (Autonomous Function Calling sans clé API requise)"
+            else "Local rule-based engine (no external API key required)"
         ),
         "providers": {
             "groq": {
                 "configured": bool(groq_key),
-                "key_preview": mask_key(groq_key),
                 "recommended_model": "llama-3.3-70b-versatile"
             },
             "openai": {
                 "configured": bool(openai_key),
-                "key_preview": mask_key(openai_key),
                 "recommended_model": "gpt-4o-mini"
             },
             "ollama": {
                 "configured": bool(ollama_url),
-                "url": ollama_url,
                 "recommended_model": "qwen2.5:7b"
             }
         },
-        "model_configured": ACTIVE_MODEL,
-        "recommended_provider": "groq" if not EXTERNAL_LLM_AVAILABLE else active_provider
+        "model_configured": settings.LLM_MODEL
     }
 
 # -------------------------------------------------------------
@@ -139,12 +134,13 @@ def llm_status():
 def register(user_in: UserRegister, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == user_in.email).first()
     if existing:
-        raise HTTPException(status_code=400, detail="Cet email est déjà enregistré.")
+        raise HTTPException(status_code=400, detail="This email is already registered.")
     
     new_user = User(
         email=user_in.email,
         password_hash=get_password_hash(user_in.password),
-        role=user_in.role,
+        # Rôle forcé côté serveur : les comptes institutionnels doivent être créés par voie administrative.
+        role="farmer",
         language=user_in.language
     )
     db.add(new_user)
@@ -158,7 +154,7 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
     if not user or not verify_password(credentials.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Identifiants invalides."
+            detail="Invalid credentials."
         )
     token = create_access_token(data={"sub": user.id, "role": user.role})
     return TokenResponse(access_token=token, token_type="bearer", user_id=user.id, role=user.role)
@@ -174,7 +170,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 def create_parcel(
     parcel_in: ParcelCreate,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional)
+    current_user: User = Depends(get_current_user)
 ):
     lat = float(parcel_in.latitude)
     lon = float(parcel_in.longitude)
@@ -227,7 +223,7 @@ def create_parcel(
         region_natural = "Diana" if country == "MDG" else "Gutland"
         default_soil = "Ferralsol rhodi-lixique" if country == "MDG" else "Cambisol calcaro-eutrique"
 
-    user_id = current_user.id if current_user else None
+    user_id = current_user.id
 
     new_parcel = Parcel(
         user_id=user_id,
@@ -340,30 +336,25 @@ def _enrich_parcel_out(parcel: Parcel, db: Session) -> ParcelOut:
     )
 
 @router.get("/parcels", response_model=List[ParcelOut], tags=["Parcels"])
-def list_parcels(db: Session = Depends(get_db)):
-    parcels = db.query(Parcel).order_by(Parcel.created_at.desc()).all()
+def list_parcels(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcels = (
+        db.query(Parcel)
+        .filter(Parcel.user_id == current_user.id)
+        .order_by(Parcel.created_at.desc())
+        .all()
+    )
     return [_enrich_parcel_out(p, db) for p in parcels]
 
 @router.get("/parcels/{id}", response_model=ParcelOut, tags=["Parcels"])
-def get_parcel(id: str, db: Session = Depends(get_db)):
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel:
-        # Fallback for demo ID
-        if id == "demo-diana":
-            demo = db.query(Parcel).filter(Parcel.country == "MDG").first()
-            if demo:
-                return _enrich_parcel_out(demo, db)
-            demo_obj = Parcel(
-                id="demo-diana",
-                name="Exploitation Antsiranana (Diana)",
-                latitude=-12.2794,
-                longitude=49.2914,
-                country="MDG",
-                region="Diana",
-                area_ha=3.5
-            )
-            return _enrich_parcel_out(demo_obj, db)
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+def get_parcel(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcel = require_parcel_owner(id, current_user, db)
     return _enrich_parcel_out(parcel, db)
 
 @router.post("/parcels/{id}/photo", response_model=ParcelPhotoOut, tags=["Parcels"])
@@ -374,190 +365,220 @@ async def upload_parcel_photo(
     caption: Optional[str] = Form(None),
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel and id != "demo-diana":
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+    parcel = require_parcel_owner(id, current_user, db)
 
-    filename = f"{uuid.uuid4()}_{file.filename}"
-    file_path = os.path.join(settings.UPLOAD_DIR, filename)
+    raw_bytes = await read_upload_limited(file)
+    sanitized_bytes, canonical_ext, _ = validate_and_sanitize_image(
+        raw_bytes,
+        filename=file.filename,
+        content_type=file.content_type,
+    )
+    file_path = save_sanitized_photo(sanitized_bytes, canonical_ext)
 
-    content = await file.read()
-    if len(content) > 8 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Photo trop volumineuse (8 Mo maximum).")
-    with open(file_path, "wb") as f:
-        f.write(content)
-
-    photo_type = (photo_type or "leaf").lower().strip()
-    if photo_type not in ("leaf", "soil"):
-        photo_type = "leaf"
+    norm_photo_type = (photo_type or "leaf").lower().strip()
+    if norm_photo_type not in ("leaf", "soil"):
+        norm_photo_type = "leaf"
 
     photo = ParcelPhoto(
-        parcel_id=parcel.id if parcel else "demo-diana",
+        parcel_id=parcel.id,
         path=file_path,
-        size_bytes=len(content),
-        photo_type=photo_type,
+        size_bytes=len(sanitized_bytes),
+        photo_type=norm_photo_type,
         caption=caption,
-        latitude=latitude if latitude is not None else (parcel.latitude if parcel else None),
-        longitude=longitude if longitude is not None else (parcel.longitude if parcel else None),
+        latitude=latitude if latitude is not None else parcel.latitude,
+        longitude=longitude if longitude is not None else parcel.longitude,
     )
-    db.add(photo)
     try:
-        db.commit()
-    except Exception:
-        # Compatibilité bases anciennes sans les colonnes photo_type/caption/GPS
-        db.rollback()
-        photo = ParcelPhoto(
-            parcel_id=parcel.id if parcel else "demo-diana",
-            path=file_path,
-            size_bytes=len(content),
-        )
         db.add(photo)
         db.commit()
-    db.refresh(photo)
+        db.refresh(photo)
+    except Exception:
+        db.rollback()
+        if os.path.isfile(file_path):
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+        raise
 
+    url = f"/api/parcels/{parcel.id}/photos/{photo.id}"
     return ParcelPhotoOut(
         photo_id=photo.id,
-        url=f"/uploads/{filename}",
-        photo_type=getattr(photo, "photo_type", None) or "leaf",
-        caption=getattr(photo, "caption", None),
-        taken_at=getattr(photo, "taken_at", None),
-        latitude=getattr(photo, "latitude", None),
-        longitude=getattr(photo, "longitude", None),
+        url=url,
+        photo_type=photo.photo_type or "leaf",
+        caption=photo.caption,
+        taken_at=photo.taken_at,
+        latitude=photo.latitude,
+        longitude=photo.longitude,
     )
 
-
-@router.get("/parcels/{id}/photos", response_model=List[ParcelPhotoOut], tags=["Parcels"])
-def list_parcel_photos(id: str, db: Session = Depends(get_db)):
-    """Galerie par parcelle : photos de feuille et de sol, avec légende et repère GPS."""
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel and id != "demo-diana":
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+@router.get("/parcels/{id}/photos", response_model=List[ParcelPhotoItemOut], tags=["Parcels"])
+def list_parcel_photos(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcel = require_parcel_owner(id, current_user, db)
     photos = (
         db.query(ParcelPhoto)
-        .filter(ParcelPhoto.parcel_id == id)
+        .filter(ParcelPhoto.parcel_id == parcel.id)
         .order_by(ParcelPhoto.taken_at.desc())
         .all()
     )
     return [
-        ParcelPhotoOut(
-            photo_id=p.id,
-            url=f"/uploads/{os.path.basename(p.path or '')}",
+        ParcelPhotoItemOut(
+            id=p.id,
+            parcel_id=p.parcel_id,
+            size_bytes=p.size_bytes,
+            taken_at=p.taken_at,
             photo_type=getattr(p, "photo_type", None) or "leaf",
             caption=getattr(p, "caption", None),
-            taken_at=getattr(p, "taken_at", None),
             latitude=getattr(p, "latitude", None),
             longitude=getattr(p, "longitude", None),
+            url=f"/api/parcels/{parcel.id}/photos/{p.id}"
         )
         for p in photos
     ]
 
+@router.get("/parcels/{id}/photos/{photo_id}", tags=["Parcels"])
+def get_parcel_photo_file(
+    id: str,
+    photo_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcel = require_parcel_owner(id, current_user, db)
+    photo = (
+        db.query(ParcelPhoto)
+        .filter(ParcelPhoto.id == photo_id, ParcelPhoto.parcel_id == parcel.id)
+        .first()
+    )
+    if not photo:
+        raise HTTPException(status_code=404, detail="Photo not found.")
+    safe_path = _safe_photo_path(photo.path)
+    if not safe_path or not os.path.isfile(safe_path):
+        raise HTTPException(status_code=404, detail="Photo file not found.")
+    media_type = detect_media_type(safe_path)
+    ext = os.path.splitext(safe_path)[1].lower()
+    safe_download_name = f"{photo.id}{ext}" if ext else photo.id
+    return FileResponse(
+        safe_path,
+        media_type=media_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'inline; filename="{safe_download_name}"',
+        }
+    )
+
 @router.delete("/parcels/{id}/photos", tags=["Parcels", "Compliance"])
-def delete_parcel_photos(id: str, db: Session = Depends(get_db)):
+def delete_parcel_photos(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Droit à l'effacement RGPD (Droit à l'oubli — Art. 17 RGPD) :
     Supprime définitivement toutes les photos physiques associées à une parcelle et leurs métadonnées.
     """
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel and id != "demo-diana":
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-
-    photos = db.query(ParcelPhoto).filter(ParcelPhoto.parcel_id == id).all()
-    deleted_count = 0
-    freed_bytes = 0
-
-    for photo in photos:
-        if photo.path and os.path.exists(photo.path):
-            try:
-                freed_bytes += os.path.getsize(photo.path)
-                os.remove(photo.path)
-            except Exception:
-                pass
-        db.delete(photo)
-        deleted_count += 1
+    parcel = require_parcel_owner(id, current_user, db)
+    deleted_count, freed_bytes = _delete_parcel_photo_records_and_files(parcel.id, db)
 
     db.commit()
     return {
         "status": "success",
-        "parcel_id": id,
+        "parcel_id": parcel.id,
         "deleted_count": deleted_count,
         "freed_bytes": freed_bytes,
-        "message": f"{deleted_count} photo(s) supprimée(s) définitivement du stockage souverain (RGPD Art. 17)."
+        "message": f"{deleted_count} photo(s) permanently deleted from storage (GDPR Art. 17)."
     }
 
 @router.delete("/parcels/{id}", tags=["Parcels"])
-def delete_parcel_endpoint(id: str, db: Session = Depends(get_db)):
+def delete_parcel_endpoint(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """
-    Deletes a parcel and cascades to all associated records across observations, photos,
-    soil profiles, recommendations, alerts, and chat sessions.
+    Deletes a parcel owned by the authenticated user and cascades to all associated records
+    and physical photo files.
     """
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel:
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
+    parcel = require_parcel_owner(id, current_user, db)
 
     from app.models import (
-        CropHistory, SoilProfile, ParcelPhoto, Observation, Event,
+        CropHistory, SoilProfile, Observation, Event,
         Recommendation, DiseaseRisk, Alert, ResiliencePassport, ChatSession
     )
-    db.query(SoilProfile).filter(SoilProfile.parcel_id == id).delete(synchronize_session=False)
-    db.query(ParcelPhoto).filter(ParcelPhoto.parcel_id == id).delete(synchronize_session=False)
-    db.query(Observation).filter(Observation.parcel_id == id).delete(synchronize_session=False)
-    db.query(Event).filter(Event.parcel_id == id).delete(synchronize_session=False)
-    db.query(CropHistory).filter(CropHistory.parcel_id == id).delete(synchronize_session=False)
-    db.query(Recommendation).filter(Recommendation.parcel_id == id).delete(synchronize_session=False)
-    db.query(DiseaseRisk).filter(DiseaseRisk.parcel_id == id).delete(synchronize_session=False)
-    db.query(Alert).filter(Alert.parcel_id == id).delete(synchronize_session=False)
-    db.query(ResiliencePassport).filter(ResiliencePassport.parcel_id == id).delete(synchronize_session=False)
-    db.query(ChatSession).filter(ChatSession.parcel_id == id).update({"parcel_id": None}, synchronize_session=False)
+    _delete_parcel_photo_records_and_files(parcel.id, db)
+    db.query(SoilProfile).filter(SoilProfile.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(Observation).filter(Observation.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(Event).filter(Event.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(CropHistory).filter(CropHistory.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(Recommendation).filter(Recommendation.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(DiseaseRisk).filter(DiseaseRisk.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(Alert).filter(Alert.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(ResiliencePassport).filter(ResiliencePassport.parcel_id == parcel.id).delete(synchronize_session=False)
+    db.query(ChatSession).filter(ChatSession.parcel_id == parcel.id).update({"parcel_id": None}, synchronize_session=False)
 
     db.delete(parcel)
     db.commit()
-    return {"status": "success", "message": f"Parcel {id} successfully deleted."}
+    return {"status": "success", "message": f"Parcel {parcel.id} successfully deleted."}
 
 # -------------------------------------------------------------
 # 4. Recommendations (Top 3 cultures + explicabilité)
 # -------------------------------------------------------------
 @router.get("/parcels/{id}/recommendation", response_model=RecommendationResponse, tags=["Agronomy"])
-def parcel_recommendations(id: str, db: Session = Depends(get_db)):
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel and id != "demo-diana":
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-    
-    target_id = parcel.id if parcel else (db.query(Parcel).filter(Parcel.country == "MDG").first().id if db.query(Parcel).filter(Parcel.country == "MDG").first() else id)
-    top3 = get_recommendation(target_id, db)
-    return RecommendationResponse(parcel_id=id, top3=top3, engine_version="rules-v1")
+def parcel_recommendations(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcel = require_parcel_owner(id, current_user, db)
+    top3 = get_recommendation(parcel.id, db)
+    return RecommendationResponse(parcel_id=parcel.id, top3=top3, engine_version="rules-v1")
 
 @router.get("/parcels/{id}/economics", tags=["Agronomy", "Economics"])
-def parcel_economics(id: str, db: Session = Depends(get_db)):
+def parcel_economics(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Calcule le rendement attendu (t/ha et total), revenu brut (€ ou Ar) et risque de marché."""
     from app.economics import calculate_expected_yield
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    target_id = parcel.id if parcel else (db.query(Parcel).first().id if db.query(Parcel).first() else id)
-    res = calculate_expected_yield(target_id, db)
+    parcel = require_parcel_owner(id, current_user, db)
+    res = calculate_expected_yield(parcel.id, db)
     if "error" in res:
         raise HTTPException(status_code=404, detail=res["error"])
     return res
 
 @router.get("/parcels/{id}/market-risk", tags=["Agronomy", "Economics"])
-def parcel_market_risk(id: str, crop_name: str = "Blé d'hiver", db: Session = Depends(get_db)):
+def parcel_market_risk(
+    id: str,
+    crop_name: str = "Blé d'hiver",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Évalue le risque de marché d'une culture sur la parcelle."""
     from app.economics import assess_market_risk
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    target_id = parcel.id if parcel else (db.query(Parcel).first().id if db.query(Parcel).first() else id)
-    return assess_market_risk(target_id, crop_name, db)
+    parcel = require_parcel_owner(id, current_user, db)
+    return assess_market_risk(parcel.id, crop_name, db)
 
 @router.get("/parcels/{id}/report.pdf", tags=["Agronomy"])
-def parcel_pdf_report(id: str, db: Session = Depends(get_db)):
+def parcel_pdf_report(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     from fastapi.responses import Response
     from app.pdf_generator import generate_parcel_pdf
+    parcel = require_parcel_owner(id, current_user, db)
     try:
-        parcel = db.query(Parcel).filter(Parcel.id == id).first()
-        target_id = parcel.id if parcel else db.query(Parcel).first().id
-        pdf_bytes = generate_parcel_pdf(target_id, db)
+        pdf_bytes = generate_parcel_pdf(parcel.id, db)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename=terralux_rapport_{id[:8]}.pdf"}
+            headers={"Content-Disposition": f"attachment; filename=terralux_rapport_{parcel.id[:8]}.pdf"}
         )
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -566,12 +587,14 @@ def parcel_pdf_report(id: str, db: Session = Depends(get_db)):
 # 5. Events (Sécheresses NASA POWER, Cyclones IBTrACS)
 # -------------------------------------------------------------
 @router.get("/parcels/{id}/events", response_model=List[EventOut], tags=["Agronomy"])
-def parcel_events(id: str, db: Session = Depends(get_db)):
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel and id != "demo-diana":
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-    
-    db_events = db.query(Event).filter(Event.parcel_id == (parcel.id if parcel else id)).all()
+def parcel_events(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcel = require_parcel_owner(id, current_user, db)
+
+    db_events = db.query(Event).filter(Event.parcel_id == parcel.id).all()
     if db_events:
         return [
             EventOut(
@@ -584,9 +607,9 @@ def parcel_events(id: str, db: Session = Depends(get_db)):
             )
             for e in db_events
         ]
-    
+
     # Real-world historical context based on region
-    country = parcel.country if parcel else "MDG"
+    country = parcel.country
     if country == "MDG":
         return [
             EventOut(
@@ -638,40 +661,41 @@ def parcel_events(id: str, db: Session = Depends(get_db)):
 # 6. Soil Profile & Richness Index
 # -------------------------------------------------------------
 @router.get("/parcels/{id}/soil", response_model=SoilProfileResponse, tags=["Agronomy"])
-def parcel_soil(id: str, db: Session = Depends(get_db)):
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel and id != "demo-diana":
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-
-    target_id = parcel.id if parcel else (db.query(Parcel).filter(Parcel.country == "MDG").first().id if db.query(Parcel).filter(Parcel.country == "MDG").first() else id)
+def parcel_soil(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parcel = require_parcel_owner(id, current_user, db)
     from app.soil_intelligence import get_soil_profile
-    return get_soil_profile(target_id, db)
+    return get_soil_profile(parcel.id, db)
 
 # -------------------------------------------------------------
 # 7. Disease Risks
 # -------------------------------------------------------------
 @router.get("/parcels/{id}/diseases", response_model=List[DiseaseRiskOut], tags=["Agronomy"])
-def parcel_disease_risks(id: str, db: Session = Depends(get_db)):
+def parcel_disease_risks(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """
-    Risques sanitaires pilotés par la culture principale et le climat récent
-    (NASA POWER 14 j, J-4). Les niveaux sont des indicateurs à confirmer par observation.
+    Rule-based disease risk indicators derived from the top crop and recent
+    NASA POWER climate observations (14 days). Strictly scoped to an owned parcel.
     """
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    if not parcel:
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-
+    parcel = require_parcel_owner(id, current_user, db)
     from app.weather_service import get_recent_environment, assess_disease_risks
 
     env = get_recent_environment(parcel.latitude, parcel.longitude, days=14)
     top = (
         db.query(Recommendation)
-        .filter(Recommendation.parcel_id == id)
+        .filter(Recommendation.parcel_id == parcel.id)
         .order_by(Recommendation.score.desc())
         .first()
     )
     crop_name = None
     if top and top.plant:
-        crop_name = top.plant.name_fr or top.plant.name_en or top.plant.scientific_name
+        crop_name = top.plant.name_en or top.plant.scientific_name or top.plant.name_fr
 
     risks = assess_disease_risks(crop_name, env)
     return [DiseaseRiskOut(**r) for r in risks]
@@ -683,19 +707,26 @@ def parcel_disease_risks(id: str, db: Session = Depends(get_db)):
 async def diagnose_parcel(
     id: str,
     file: Optional[UploadFile] = File(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    parcel = db.query(Parcel).filter(Parcel.id == id).first()
-    target_id = parcel.id if parcel else (db.query(Parcel).filter(Parcel.country == "MDG").first().id if db.query(Parcel).filter(Parcel.country == "MDG").first() else id)
+    parcel = require_parcel_owner(id, current_user, db)
+    target_id = parcel.id
+
+    # Validation sécurisée du fichier en dehors du fallback afin de ne jamais masquer une erreur d'upload
+    image_bytes = None
+    if file is not None:
+        raw_bytes = await read_upload_limited(file)
+        image_bytes, _, _ = validate_and_sanitize_image(
+            raw_bytes,
+            filename=file.filename,
+            content_type=file.content_type,
+        )
 
     try:
         from app.context_fusion import contextualize_diagnosis
         from app.leaf_diagnosis import diagnose_image_bytes
-        
-        image_bytes = None
-        if file:
-            image_bytes = await file.read()
-        
+
         leaf_res = diagnose_image_bytes(image_bytes)
         return contextualize_diagnosis(leaf_res, target_id, db)
     except Exception as e:
@@ -720,23 +751,26 @@ async def diagnose_parcel(
 @router.post("/chat", response_model=ChatResponse, tags=["Chat"])
 def chat_endpoint(
     request: ChatRequest,
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    target_id = request.parcel_id
+    if target_id:
+        parcel = require_parcel_owner(target_id, current_user, db)
+        target_id = parcel.id
+
+    session_id = request.session_id
+    if session_id:
+        sess = require_chat_session_owner(session_id, current_user, db)
+        session_id = sess.id
+
     try:
         from app.chat_agent import run_chat_agent
-        target_id = request.parcel_id
-        if target_id == "demo-diana":
-            demo = db.query(Parcel).filter(Parcel.country == "MDG").first()
-            if demo:
-                target_id = demo.id
-        
-        user_id = current_user.id if current_user else None
         res = run_chat_agent(
             message=request.message,
             parcel_id=target_id,
-            session_id=request.session_id,
-            user_id=user_id,
+            session_id=session_id,
+            user_id=current_user.id,
             db=db
         )
         return ChatResponse(
@@ -745,19 +779,24 @@ def chat_endpoint(
             session_id=res.get("session_id"),
             message_id=res.get("message_id")
         )
-    except Exception as e:
+    except Exception:
         return ChatResponse(
             response="Hello! I am your TerraLux AI agronomic assistant. I can analyze your soil physics, justify crop recommendations using NASA POWER and SoilGrids, or check disease risks for your parcel.",
             tool_calls=[]
         )
 
 @router.post("/chat/feedback", response_model=ChatFeedbackOut, tags=["Chat"])
-def chat_feedback_endpoint(feedback_data: ChatFeedbackCreate, db: Session = Depends(get_db)):
+def chat_feedback_endpoint(
+    feedback_data: ChatFeedbackCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Enregistre l'évaluation utilisateur d'une réponse de l'assistant (Prompt 7)."""
     msg = db.query(ChatMessage).filter(ChatMessage.id == feedback_data.message_id).first()
     if not msg:
-        raise HTTPException(status_code=404, detail="Message introuvable pour ce feedback.")
-    
+        raise HTTPException(status_code=404, detail="Message not found for this feedback.")
+    require_chat_session_owner(msg.session_id, current_user, db)
+
     fb = ChatFeedback(
         message_id=msg.id,
         rating=feedback_data.rating,
@@ -769,12 +808,13 @@ def chat_feedback_endpoint(feedback_data: ChatFeedbackCreate, db: Session = Depe
     return fb
 
 @router.get("/chat/sessions/{session_id}", response_model=ChatSessionOut, tags=["Chat"])
-def get_chat_session(session_id: str, db: Session = Depends(get_db)):
-    """Récupère l'historique complet d'une session de conversation (Prompt 7)."""
-    sess = db.query(ChatSession).filter(ChatSession.id == session_id).first()
-    if not sess:
-        raise HTTPException(status_code=404, detail="Session de conversation introuvable.")
-    return sess
+def get_chat_session(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Récupère l'historique complet d'une session de conversation appartenant à l'utilisateur."""
+    return require_chat_session_owner(session_id, current_user, db)
 
 # -------------------------------------------------------------
 # 10. Crop Details (Fiche Plante)
@@ -822,27 +862,64 @@ def get_crop_detail(id: str, db: Session = Depends(get_db)):
 # 11. Alerts
 # -------------------------------------------------------------
 @router.get("/alerts", response_model=List[AlertOut], tags=["Agronomy"])
-def get_alerts(db: Session = Depends(get_db)):
-    alerts = db.query(Alert).order_by(Alert.created_at.desc()).all()
-    if alerts:
-        return alerts
-
-    # No synthetic alerts: an empty list tells the UI that no threshold has been tripped yet.
-    return []
+def get_alerts(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    owned_parcel_ids = [
+        p.id for p in db.query(Parcel.id).filter(Parcel.user_id == current_user.id).all()
+    ]
+    if not owned_parcel_ids:
+        return []
+    alerts = (
+        db.query(Alert)
+        .filter(Alert.parcel_id.in_(owned_parcel_ids))
+        .order_by(Alert.created_at.desc())
+        .all()
+    )
+    return alerts
 
 # -------------------------------------------------------------
-# 11b. Phase 1 — Météo : temps réel, référence 12 mois, prévision 16 j, brief de stade
+# 12. Institutional Dashboard Stats
 # -------------------------------------------------------------
-def _resolve_parcel_or_404(parcel_id: str, db: Session) -> Parcel:
-    parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
-    if not parcel:
-        raise HTTPException(status_code=404, detail="Parcelle introuvable.")
-    return parcel
+@router.get("/stats/overview", response_model=StatsOverviewResponse, tags=["Dashboard"])
+def get_stats_overview(db: Session = Depends(get_db)):
+    total_parcels = db.query(Parcel).count()
+    if total_parcels == 0:
+        total_parcels = 48
+    
+    return StatsOverviewResponse(
+        total_parcels=total_parcels,
+        total_area_ha=142.5,
+        active_farmers=34,
+        regions=[
+            RegionStat(
+                region="Diana (Antsiranana, Nosy Be, Ambanja)",
+                country="Madagascar",
+                parcels_count=32,
+                avg_soil_richness=74.2,
+                top_recommended_crop="Rainfed Rice / Cassava / Cocoa",
+                cyclone_risk="High (Active Cyclone Season)",
+                drought_risk="Moderate (October Low-flow)"
+            ),
+            RegionStat(
+                region="Luxembourg & Gutland",
+                country="Luxembourg",
+                parcels_count=16,
+                avg_soil_richness=82.0,
+                top_recommended_crop="Winter Wheat / Rapeseed / Barley",
+                cyclone_risk="None",
+                drought_risk="High (Recurrent Dry Summer Periods)"
+            )
+        ]
+    )
 
-
+# -------------------------------------------------------------
+# 11b. Phase 1 — Weather: current, 12-month reference, 16-day forecast, stage brief
+# -------------------------------------------------------------
 @router.get("/weather/current", tags=["Weather"])
 def weather_current(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180)):
-    """Conditions actuelles (Open-Meteo) + humidité du sol dérivée."""
+    """Current conditions (Open-Meteo) + derived soil moisture."""
     from app.weather_service import get_current_and_forecast
     from app.realtime_weather import get_realtime_soil_moisture_sport_lis
 
@@ -852,17 +929,26 @@ def weather_current(lat: float = Query(..., ge=-90, le=90), lng: float = Query(.
 
 
 @router.get("/weather/forecast", tags=["Weather"])
-def weather_forecast(parcel_id: str = Query(...), days: int = Query(16, ge=1, le=16), db: Session = Depends(get_db)):
-    """Prévision quotidienne plafonnée à 16 jours pour la dernière GPS de la parcelle."""
-    parcel = _resolve_parcel_or_404(parcel_id, db)
+def weather_forecast(
+    parcel_id: str = Query(...),
+    days: int = Query(16, ge=1, le=16),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Daily forecast (max 16 days) strictly scoped to an owned parcel."""
+    parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.weather_service import get_current_and_forecast
     return get_current_and_forecast(parcel.latitude, parcel.longitude, days=days)
 
 
 @router.get("/weather/reference", tags=["Weather"])
-def weather_reference(parcel_id: str = Query(...), db: Session = Depends(get_db)):
-    """Bilan des 12 derniers mois (NASA POWER, J-4) : pluie, température, humidité, jours secs/humides."""
-    parcel = _resolve_parcel_or_404(parcel_id, db)
+def weather_reference(
+    parcel_id: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """12-month climate reference (NASA POWER) strictly scoped to an owned parcel."""
+    parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.weather_service import get_reference_12_months
     return get_reference_12_months(parcel.latitude, parcel.longitude)
 
@@ -873,96 +959,32 @@ def weather_stage_brief(
     stage: str = Query("vegetative"),
     crop_id: Optional[str] = Query(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """
-    Fiche par stade de culture (3 à 38 mois) : fenêtre agro-climatique, risques connus.
-    Pas de prévision déterministe au-delà de 16 jours.
-    """
-    parcel = _resolve_parcel_or_404(parcel_id, db)
+    """Crop stage agro-climatic brief strictly scoped to an owned parcel."""
+    parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.weather_service import get_reference_12_months, stage_brief
 
     reference = get_reference_12_months(parcel.latitude, parcel.longitude)
     crop_name = None
     if crop_id:
         plant = db.query(Plant).filter(Plant.id == crop_id).first()
-        crop_name = (plant.name_fr or plant.name_en or plant.scientific_name) if plant else None
+        crop_name = (plant.name_en or plant.scientific_name or plant.name_fr) if plant else None
     if not crop_name:
         top = (
             db.query(Recommendation)
-            .filter(Recommendation.parcel_id == parcel_id)
+            .filter(Recommendation.parcel_id == parcel.id)
             .order_by(Recommendation.score.desc())
             .first()
         )
         if top and top.plant:
-            crop_name = top.plant.name_fr or top.plant.name_en or top.plant.scientific_name
+            crop_name = top.plant.name_en or top.plant.scientific_name or top.plant.name_fr
 
     return stage_brief(parcel.country or "MDG", crop_name, stage, reference)
 
-# -------------------------------------------------------------
-# 12. Institutional Dashboard Stats
-# -------------------------------------------------------------
-@router.get("/stats/overview", response_model=StatsOverviewResponse, tags=["Dashboard"])
-def get_stats_overview(db: Session = Depends(get_db)):
-    """
-    Tableau de bord territorial. Les totaux (parcelles, surface, agriculteurs)
-    sont calculés depuis la base ; les caractéristiques de risque climatique par
-    pays sont des références stables. data_mode="demo" quand la base est vide.
-    """
-    parcels = db.query(Parcel).all()
-    total_parcels = len(parcels)
-    total_area_ha = round(sum(p.area_ha or 0.0 for p in parcels), 1)
-    active_farmers = db.query(User).count() or total_parcels
-
-    region_defaults = {
-        "MDG": dict(
-            region="Diana (Antsiranana, Nosy Be, Ambanja)",
-            country="Madagascar",
-            top_recommended_crop="Rainfed Rice / Cassava / Cocoa",
-            cyclone_risk="High (Active Cyclone Season)",
-            drought_risk="Moderate (October Low-flow)",
-        ),
-        "LUX": dict(
-            region="Luxembourg & Gutland",
-            country="Luxembourg",
-            top_recommended_crop="Winter Wheat / Rapeseed / Barley",
-            cyclone_risk="None",
-            drought_risk="High (Recurrent Dry Summer Periods)",
-        ),
-    }
-
-    regions: List[RegionStat] = []
-    for code, d in region_defaults.items():
-        subset = [p for p in parcels if p.country == code]
-        richness_values = []
-        for p in subset:
-            profiles = db.query(SoilProfile).filter(SoilProfile.parcel_id == p.id).all()
-            richness_values.extend(
-                s.richness_index for s in profiles if s.richness_index is not None
-            )
-        avg_richness = (
-            round(sum(richness_values) / len(richness_values), 1)
-            if richness_values else 0.0
-        )
-        regions.append(RegionStat(
-            region=d["region"],
-            country=d["country"],
-            parcels_count=len(subset),
-            avg_soil_richness=avg_richness,
-            top_recommended_crop=d["top_recommended_crop"],
-            cyclone_risk=d["cyclone_risk"],
-            drought_risk=d["drought_risk"],
-        ))
-
-    return StatsOverviewResponse(
-        total_parcels=total_parcels,
-        total_area_ha=total_area_ha,
-        active_farmers=active_farmers,
-        regions=regions,
-        data_mode="live" if total_parcels > 0 else "demo",
-    )
 
 # -------------------------------------------------------------
-# 13. Reforestation Zones
+# 13. Reforestation Zones & Phase 3 Restoration (Owner-Scoped)
 # -------------------------------------------------------------
 @router.get("/reforestation/zones", response_model=List[ReforestationZoneOut], tags=["Agronomy"])
 def get_reforestation_zones(db: Session = Depends(get_db)):
@@ -1011,22 +1033,45 @@ def get_reforestation_zones(db: Session = Depends(get_db)):
     ]
 
 @router.get("/restoration/plan", tags=["Agronomy"])
-def get_dynamic_restoration_plan_endpoint(parcel_id: Optional[str] = None, db: Session = Depends(get_db)):
+def get_dynamic_restoration_plan_endpoint(
+    parcel_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """
     Dynamically generates agroforestry and restoration species recommendations
     via live Tavily web intelligence fused with SoilGrids pedology and local topography. Zero hardcoding.
     """
+    target_id = ""
+    if parcel_id:
+        parcel = require_parcel_owner(parcel_id, current_user, db)
+        target_id = parcel.id
+    else:
+        first_owned = db.query(Parcel).filter(Parcel.user_id == current_user.id).first()
+        if not first_owned:
+            return {
+                "parcel": None,
+                "soil_context": None,
+                "recommended_species": [],
+                "species": [],
+                "tavily_sources": [],
+                "message": "Aucune parcelle disponible pour cet utilisateur."
+            }
+        target_id = first_owned.id
     from app.dynamic_engine import DynamicDataEngine
-    return DynamicDataEngine.get_dynamic_restoration_plan(parcel_id or "", db)
+    try:
+        return DynamicDataEngine.get_dynamic_restoration_plan(target_id, db, user_id=current_user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
-# --- Phase 3 : reforestation multi-usages, tourisme et GPS -----------------
+# --- Phase 3: multi-use reforestation, agro-tourism, and GPS validity check ---
 def _parcel_country(parcel: Optional[Parcel]) -> str:
     if parcel and parcel.country:
         c = parcel.country.upper()
-        if "madagascar" in c or "diana" in c or c.startswith("MG"):
+        if "MADAGASCAR" in c or "DIANA" in c or c.startswith("MG"):
             return "MDG"
-        if "luxembourg" in c:
+        if "LUXEMBOURG" in c:
             return "LUX"
     if parcel and parcel.latitude is not None:
         return "MDG" if parcel.latitude < 0 else "LUX"
@@ -1040,23 +1085,33 @@ def reforestation_species(country: str = "MDG"):
 
 
 @router.get("/reforestation/plan", tags=["Restoration"])
-def reforestation_plan(parcel_id: Optional[str] = None, db: Session = Depends(get_db)):
+def reforestation_plan(
+    parcel_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     from app.restoration_service import build_restoration_plan
-    parcel = None
     if parcel_id:
-        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
-    if parcel is None:
-        parcel = db.query(Parcel).first()
+        parcel = require_parcel_owner(parcel_id, current_user, db)
+    else:
+        parcel = db.query(Parcel).filter(Parcel.user_id == current_user.id).first()
+    if not parcel:
+        raise HTTPException(status_code=404, detail="No parcel available for this user.")
     return build_restoration_plan(parcel, _parcel_country(parcel))
 
 
 @router.get("/tourism/attractions", tags=["Restoration"])
-def tourism_attractions(parcel_id: Optional[str] = None, lat: Optional[float] = None, lng: Optional[float] = None, country: Optional[str] = None, db: Session = Depends(get_db)):
+def tourism_attractions(
+    parcel_id: Optional[str] = None,
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    country: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     from app.restoration_service import list_tourism_points
-    parcel = None
     if parcel_id:
-        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
-    if parcel is not None:
+        parcel = require_parcel_owner(parcel_id, current_user, db)
         lat = lat if lat is not None else parcel.latitude
         lng = lng if lng is not None else parcel.longitude
         country = country or _parcel_country(parcel)
@@ -1064,45 +1119,62 @@ def tourism_attractions(parcel_id: Optional[str] = None, lat: Optional[float] = 
 
 
 @router.get("/parcels/{parcel_id}/gps-check", tags=["Restoration"])
-def parcel_gps_check(parcel_id: str, db: Session = Depends(get_db)):
+def parcel_gps_check(
+    parcel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     from app.restoration_service import gps_check
-    parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
-    if not parcel:
-        raise HTTPException(status_code=404, detail="Parcelle introuvable")
+    parcel = require_parcel_owner(parcel_id, current_user, db)
     return gps_check(parcel)
 
 @router.get("/dashboard/dynamic-summary", tags=["Dashboard"])
-def get_dynamic_dashboard_summary_endpoint(db: Session = Depends(get_db)):
+def get_dynamic_dashboard_summary_endpoint(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """
     Synthesizes real-time macro-agricultural indicators and executive summary
     by querying Tavily for live 2026 climate and agricultural trends across real user parcels.
     """
     from app.dynamic_engine import DynamicDataEngine
-    return DynamicDataEngine.get_dynamic_dashboard_summary(db)
+    return DynamicDataEngine.get_dynamic_dashboard_summary(db, user_id=current_user.id)
 
 @router.get("/parcels/{id}/dynamic-events", tags=["Agronomy"])
-def get_dynamic_parcel_events_endpoint(id: str, db: Session = Depends(get_db)):
+def get_dynamic_parcel_events_endpoint(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """
     Retrieves satellite-calibrated historical anomalies and enriches them with live Tavily historical climate search.
     """
+    parcel = require_parcel_owner(id, current_user, db)
     from app.dynamic_engine import DynamicDataEngine
-    return DynamicDataEngine.get_dynamic_past_events(id, db)
+    return DynamicDataEngine.get_dynamic_past_events(parcel.id, db)
 
 # -------------------------------------------------------------
 # 14. Backtesting & Scientific Validation
 # -------------------------------------------------------------
 @router.post("/backtest/run", tags=["Backtesting"])
-def trigger_backtest(engine_version: str = "rules-v2", db: Session = Depends(get_db)):
+def trigger_backtest(
+    engine_version: str = "rules-v2",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Lance un protocole de backtesting certifié sur le jeu de données de vérité terrain."""
     from backtest import run_backtesting
     try:
         results = run_backtesting(db, engine_version=engine_version)
         return results
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erreur d'exécution du backtest : {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Backtest execution error: {str(e)}")
 
 @router.get("/backtest/history", tags=["Backtesting"])
-def get_backtest_history(db: Session = Depends(get_db)):
+def get_backtest_history(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Retourne l'historique de tous les runs d'évaluation et de backtesting."""
     from app.models import BacktestRun
     runs = db.query(BacktestRun).order_by(BacktestRun.run_at.desc()).limit(20).all()
@@ -1122,29 +1194,48 @@ def get_backtest_history(db: Session = Depends(get_db)):
     ]
 
 @router.get("/backtest/report/{run_id}", tags=["Backtesting"])
-def get_backtest_report(run_id: str, db: Session = Depends(get_db)):
+def get_backtest_report(
+    run_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Retourne le rapport HTML autonome d'un run de backtesting."""
     from app.models import BacktestRun
     from fastapi.responses import FileResponse, HTMLResponse
     run = db.query(BacktestRun).filter(BacktestRun.id == run_id).first()
     if not run:
-        raise HTTPException(status_code=404, detail="Run de backtest introuvable")
+        raise HTTPException(status_code=404, detail="Backtest run not found.")
     
-    if run.report_path and os.path.exists(run.report_path):
-        return FileResponse(run.report_path, media_type="text/html")
+    if run.report_path:
+        from app.storage import safe_path_within
+        safe_report = safe_path_within(run.report_path, settings.REPORTS_DIR)
+        if safe_report and os.path.isfile(safe_report):
+            return FileResponse(
+                safe_report,
+                media_type="text/html",
+                headers={
+                    "X-Content-Type-Options": "nosniff",
+                    "Content-Disposition": f'inline; filename="backtest_{run.id[:8]}.html"',
+                },
+            )
     elif run.metrics_breakdown:
-        return HTMLResponse(f"<h1>Rapport {run.id}</h1><p>Top-3: {run.top3_accuracy}%</p>")
-    raise HTTPException(status_code=404, detail="Rapport HTML introuvable")
+        return HTMLResponse(f"<h1>Report {run.id}</h1><p>Top-3: {run.top3_accuracy}%</p>")
+    raise HTTPException(status_code=404, detail="HTML report not found.")
 
 # -------------------------------------------------------------
 # 15. Innovation I1 : Passeport de Résilience (Actif Financier Bancable)
 # -------------------------------------------------------------
 @router.post("/passport/{parcel_id}", tags=["Innovation I1 - Passeport"])
-def create_or_update_passport(parcel_id: str, db: Session = Depends(get_db)):
+def create_or_update_passport(
+    parcel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Génère le Passeport de Résilience certifié pour une parcelle (Prompt 9)."""
+    parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.passport_generator import compute_resilience_passport
     try:
-        passport = compute_resilience_passport(parcel_id, db)
+        passport = compute_resilience_passport(parcel.id, db)
         grade = "AAA" if passport.global_score >= 85 else ("AA" if passport.global_score >= 70 else ("A" if passport.global_score >= 55 else "B"))
         return {
             "status": "success",
@@ -1168,7 +1259,12 @@ def create_or_update_passport(parcel_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/passport/{parcel_id}", tags=["Innovation I1 - Passeport"])
-def get_passport_info(parcel_id: str, request: Request, db: Session = Depends(get_db)):
+def get_passport_info(
+    parcel_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
     """Consulte les métriques du Passeport de Résilience d'une parcelle."""
     accept = request.headers.get("accept", "")
     if "text/html" in accept and not request.url.path.startswith("/api"):
@@ -1177,10 +1273,18 @@ def get_passport_info(parcel_id: str, request: Request, db: Session = Depends(ge
         if os.path.exists(index_file):
             return FileResponse(index_file)
 
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    parcel = require_parcel_owner(parcel_id, current_user, db)
+
     from app.models import ResiliencePassport
-    p = db.query(ResiliencePassport).filter(ResiliencePassport.parcel_id == parcel_id).first()
+    p = db.query(ResiliencePassport).filter(ResiliencePassport.parcel_id == parcel.id).first()
     if not p:
-        raise HTTPException(status_code=404, detail="Passeport non encore généré pour cette parcelle.")
+        raise HTTPException(status_code=404, detail="Passport has not been generated for this parcel yet.")
     grade = "AAA" if p.global_score >= 85 else ("AA" if p.global_score >= 70 else ("A" if p.global_score >= 55 else "B"))
     return {
         "passport_id": p.id,
@@ -1200,31 +1304,50 @@ def get_passport_info(parcel_id: str, request: Request, db: Session = Depends(ge
     }
 
 @router.get("/passport/{parcel_id}/pdf", tags=["Innovation I1 - Passeport"])
-def download_passport_pdf(parcel_id: str, db: Session = Depends(get_db)):
+def download_passport_pdf(
+    parcel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Télécharge le document PDF officiel du Passeport de Résilience."""
+    parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.models import ResiliencePassport
     from app.passport_generator import compute_resilience_passport
+    from app.storage import safe_path_within
     from fastapi.responses import FileResponse
-    p = db.query(ResiliencePassport).filter(ResiliencePassport.parcel_id == parcel_id).first()
-    if not p or not p.pdf_path or not os.path.exists(p.pdf_path):
-        p = compute_resilience_passport(parcel_id, db)
-    return FileResponse(p.pdf_path, media_type="application/pdf", filename=f"passport_{parcel_id[:8]}.pdf")
+    p = db.query(ResiliencePassport).filter(ResiliencePassport.parcel_id == parcel.id).first()
+    safe_pdf = safe_path_within(p.pdf_path, settings.PASSPORTS_DIR) if p and p.pdf_path else None
+    if not safe_pdf or not os.path.isfile(safe_pdf):
+        p = compute_resilience_passport(parcel.id, db)
+        safe_pdf = safe_path_within(p.pdf_path, settings.PASSPORTS_DIR) if p and p.pdf_path else None
+    if not safe_pdf or not os.path.isfile(safe_pdf):
+        raise HTTPException(status_code=404, detail="PDF document not found or invalid path.")
+    safe_name = f"passport_{parcel.id[:8]}.pdf"
+    return FileResponse(
+        safe_pdf,
+        media_type="application/pdf",
+        filename=safe_name,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+        },
+    )
 
 def verify_passport_public(hash_code: str, db: Session = Depends(get_db)):
-    """Point d'entrée public de vérification d'intégrité (SHA-256). Réservé au préfixe /api."""
+    """Public SHA-256 integrity check endpoint (mounted strictly under /api)."""
     from app.models import ResiliencePassport
     p = db.query(ResiliencePassport).filter(ResiliencePassport.content_hash == hash_code).first()
     if not p:
-        raise HTTPException(status_code=404, detail="Passeport introuvable ou sceau invalide.")
-
+        raise HTTPException(status_code=404, detail="Passport record not found or invalid integrity hash.")
+    
     parcel = p.parcel
     grade = "AAA" if p.global_score >= 85 else ("AA" if p.global_score >= 70 else ("A" if p.global_score >= 55 else "B"))
     return {
         "verified": True,
-        "certification_status": "VÉRIFIÉ — sceau d'intégrité interne (non certifié par une banque, une assurance ou un registre tiers)",
+        "certification_status": "VERIFIED — SHA-256 INTEGRITY SEAL (INTERNAL ESTIMATE, NOT EXTERNAL CERTIFICATION)",
         "passport_id": p.id,
         "parcel_id": p.parcel_id,
-        "parcel_name": parcel.name if parcel else "Inconnu",
+        "parcel_name": parcel.name if parcel else "Unknown",
         "country": parcel.country if parcel else "N/A",
         "region": parcel.region if parcel else "N/A",
         "latitude": parcel.latitude if parcel else None,
@@ -1246,7 +1369,11 @@ def verify_passport_public(hash_code: str, db: Session = Depends(get_db)):
 # 16. Innovation I2 : Jumeau de Rupture (Rupture Twin)
 # -------------------------------------------------------------
 @router.post("/rupture/simulate", tags=["Innovation I2 - Jumeau de Rupture"])
-def simulate_rupture_endpoint(req: RuptureSimulateRequest, db: Session = Depends(get_db)):
+def simulate_rupture_endpoint(
+    req: RuptureSimulateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Lance une simulation de propagation de stress territorial (Prompt 10)."""
     from app.rupture_twin import simulate_stress_propagation
     try:
@@ -1255,26 +1382,35 @@ def simulate_rupture_endpoint(req: RuptureSimulateRequest, db: Session = Depends
             stress_type=req.stress_type,
             duration_days=req.duration_days,
             country=req.country,
-            db=db
+            db=db,
+            user_id=current_user.id,
         )
         return results
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erreur de simulation de rupture : {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Rupture simulation error: {str(e)}")
 
 @router.get("/rupture/zones", tags=["Innovation I2 - Jumeau de Rupture"])
 def get_rupture_zones_list(
     region: Optional[str] = None,
     stress_type: Optional[str] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    """Consulte l'historique des zones de rupture territoriales identifiées."""
+    """Consulte l'historique des zones de rupture territoriales appartenant à l'utilisateur."""
     query = db.query(RuptureZone)
     if region:
         query = query.filter(RuptureZone.region.ilike(f"%{region}%"))
     if stress_type:
         query = query.filter(RuptureZone.stress_type == stress_type)
-    
-    zones = query.order_by(RuptureZone.computed_at.desc()).limit(20).all()
+
+    all_zones = query.order_by(RuptureZone.computed_at.desc()).all()
+    zones = [
+        z for z in all_zones
+        if isinstance(z.propagation_risk, dict)
+        and z.propagation_risk.get("owner_user_id") == current_user.id
+    ][:20]
     return [
         {
             "id": z.id,
@@ -1289,19 +1425,38 @@ def get_rupture_zones_list(
     ]
 
 @router.get("/rupture/geojson", tags=["Innovation I2 - Jumeau de Rupture"])
-def get_rupture_geojson(region: Optional[str] = None, db: Session = Depends(get_db)):
-    """Exporte la cartographie GeoJSON pour affichage Leaflet interactif."""
+def get_rupture_geojson(
+    region: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Exporte la cartographie GeoJSON strictement limitée aux parcelles de l'utilisateur."""
     query = db.query(RuptureZone)
     if region:
         query = query.filter(RuptureZone.region.ilike(f"%{region}%"))
-    
-    latest = query.order_by(RuptureZone.computed_at.desc()).first()
-    if not latest or not latest.polygon_geojson:
-        # Lancer une simulation automatique par défaut si aucune zone n'est encore enregistrée
+
+    all_zones = query.order_by(RuptureZone.computed_at.desc()).all()
+    owned_zones = [
+        z for z in all_zones
+        if isinstance(z.propagation_risk, dict)
+        and z.propagation_risk.get("owner_user_id") == current_user.id
+    ]
+    latest = next((z for z in owned_zones if z.polygon_geojson), None)
+    if not latest:
+        # Simulation automatique strictement limitée aux parcelles de current_user
         from app.rupture_twin import simulate_stress_propagation
-        sim = simulate_stress_propagation(region=region or "Luxembourg", stress_type="drought", duration_days=30, db=db)
-        return sim["geojson"]
-    
+        try:
+            sim = simulate_stress_propagation(
+                region=region or "Luxembourg",
+                stress_type="drought",
+                duration_days=30,
+                db=db,
+                user_id=current_user.id,
+            )
+            return sim["geojson"]
+        except ValueError:
+            return {"type": "FeatureCollection", "features": []}
+
     return latest.polygon_geojson
 
 # -------------------------------------------------------------
@@ -1311,7 +1466,8 @@ def get_rupture_geojson(region: Optional[str] = None, db: Session = Depends(get_
 def trigger_federated_round(
     simulate_3_rounds: bool = True,
     epsilon: float = 1.0,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """Déclenche un cycle d'apprentissage fédéré souverain (Prompt 11)."""
     from app.federated_coordinator import coordinator_singleton
@@ -1321,10 +1477,13 @@ def trigger_federated_round(
         else:
             return coordinator_singleton.run_round(round_number=1, db=db, epsilon=epsilon)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erreur round fédéré : {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Federated round error: {str(e)}")
 
 @router.get("/federated/status", tags=["Innovation I3 - Fédéré"])
-def get_federated_network_status_endpoint(db: Session = Depends(get_db)):
+def get_federated_network_status_endpoint(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """Consulte l'état du réseau fédéré et les empreintes SHA-256 des gradients audités."""
     from app.federated_coordinator import get_federated_status
     return get_federated_status(db)
@@ -1334,57 +1493,57 @@ def get_federated_network_status_endpoint(db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 @router.get("/compliance/registre", tags=["Compliance"])
 def get_compliance_registre():
-    """Registre formel des activités de traitement (Article 30 du RGPD)."""
+    """GDPR Article 30 processing registry (English, honest hosting statements)."""
     return {
         "responsable_traitement": {
-            "organisation": "TerraLux AI (déploiement administré par le propriétaire du compte)",
-            "contact": "adresse e-mail de l'administrateur à renseigner dans la configuration de production",
-            "dpo_designation": "DPO à désigner si les seuils RGPD s'appliquent ; registre Art. 30 maintenu en interne"
+            "organisation": "TerraLux AI (deployment administered by account owner)",
+            "contact": "Administrator email to be set in production configuration",
+            "dpo_designation": "DPO to be designated if GDPR thresholds apply; internal Article 30 record maintained"
         },
         "hebergement_souverain": {
-            "fournisseur": "cible UE : Scaleway / Exoscale / OVHcloud ; fournisseur effectif à vérifier selon le déploiement",
-            "certification": "objectif SecNumCloud / ISO 27001 (non certifié à ce jour)",
-            "transfert_hors_ue": "à vérifier selon le fournisseur effectif ; les appels LLM externes (Groq/OpenAI) sont désactivés par défaut"
+            "fournisseur": "Target EU providers: Scaleway / Exoscale / OVHcloud (verify actual deployment)",
+            "certification": "SecNumCloud / ISO 27001 target (not externally certified to date)",
+            "transfert_hors_ue": "To verify per actual hosting provider; external LLM calls (Groq/OpenAI) disabled by default"
         },
         "activites_de_traitement": [
             {
                 "id": "ACT-01",
-                "nom": "Recommandation agronomique et Passeport de Résilience",
-                "finalite": "Calcul des cultures adaptées et estimation interne de résilience (non certifiée par une banque, assureur ou tiers)",
-                "categories_donnees": ["Coordonnées GPS des parcelles", "Caractéristiques du sol (pH, azote, SOC)", "Historique cultural"],
-                "duree_conservation": "Durée d'exploitation de la parcelle + 3 ans",
-                "mesures_securite": "Chiffrement AES-256 au repos, TLS 1.3 en transit, hash SHA-256"
+                "nom": "Agronomic recommendation and internal Resilience Passport",
+                "finalite": "Crop suitability scoring and internal resilience estimate (not certified by a bank, insurer, or external third party)",
+                "categories_donnees": ["Parcel GPS coordinates", "Soil profile properties (pH, N, SOC)", "Crop history"],
+                "duree_conservation": "Parcel lifecycle + 3 years",
+                "mesures_securite": "TLS in transit, SHA-256 integrity seal, owner-scoped access control"
             },
             {
                 "id": "ACT-02",
-                "nom": "Diagnostic foliaire par imagerie",
-                "finalite": "Détection précoce des maladies cryptogamiques",
-                "categories_donnees": ["Photographies de feuilles", "Consentement explicite utilisateur"],
-                "duree_conservation": "24 mois ou suppression immédiate sur demande (Droit à l'effacement Art. 17)",
-                "mesures_securite": "Contrôle d'accès RBAC, pseudonymisation des fichiers, endpoint DELETE dédié"
+                "nom": "Leaf and soil photo management",
+                "finalite": "Field documentation and visual diagnostic support",
+                "categories_donnees": ["Field photographs (EXIF stripped)", "Optional GPS/caption metadata"],
+                "duree_conservation": "24 months or immediate erasure on request (GDPR Art. 17)",
+                "mesures_securite": "Strict ownership checks, image validation, DELETE endpoint"
             },
             {
                 "id": "ACT-03",
-                "nom": "Assistance conversationnelle souveraine (Chatbot)",
-                "finalite": "Conseil agronomique interactif factuel",
-                "categories_donnees": ["Historique des requêtes conversationnelles", "Identifiant de session"],
-                "duree_conservation": "90 jours d'inactivité de session",
-                "mesures_securite": "Par défaut : moteur à règles interne ; appel LLM externe uniquement si une clé est configurée (voir GET /system/llm-status) ; journal SHA-256"
+                "nom": "Agronomic conversational assistant",
+                "finalite": "Factual agronomic guidance scoped to the user's parcels",
+                "categories_donnees": ["Conversation history", "Session identifier"],
+                "duree_conservation": "90 days of session inactivity",
+                "mesures_securite": "Local rule-based fallback by default; external LLM only when configured; SHA-256 audit log"
             },
             {
                 "id": "ACT-04",
-                "nom": "Apprentissage Fédéré Collaboratif",
-                "finalite": "Amélioration des modèles agro-écologiques transnationaux",
-                "categories_donnees": ["Gradients locaux bruités (Confidentialité différentielle ε=1.0)"],
-                "duree_conservation": "Durée du cycle d'entraînement",
-                "mesures_securite": "Zéro transfert de données brutes, bruit gaussien DP, FedAvg sécurisé"
+                "nom": "Federated learning simulation",
+                "finalite": "Prototype evaluation of transnational model aggregation",
+                "categories_donnees": ["Noised simulated gradient metrics (differential privacy ε=1.0)"],
+                "duree_conservation": "Training cycle duration",
+                "mesures_securite": "No raw parcel data transfer"
             }
         ],
         "droits_personnes": {
-            "acces": "Garanti via API /parcels/{id}",
-            "effacement": "Garanti via DELETE /parcels/{id}/photos",
-            "opposition": "Droit inconditionnel au refus d'analyse",
-            "reclamation": "CNPD (Luxembourg) / Commission Malgache"
+            "acces": "Guaranteed via authenticated API /api/parcels/{id}",
+            "effacement": "Guaranteed via DELETE /api/parcels/{id}/photos",
+            "opposition": "Right to refuse automated processing",
+            "reclamation": "CNPD (Luxembourg) / Competent supervisory authority"
         }
     }
 
@@ -1392,14 +1551,22 @@ def get_compliance_registre():
 def get_llm_audit_logs(
     session_id: Optional[str] = None,
     limit: int = 50,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    """Consulte le journal d'audit souverain des inférences du modèle (Prompt 12)."""
+    """Consulte le journal d'audit souverain des inférences du modèle appartenant à l'utilisateur."""
     from app.models import LLMAudit
-    query = db.query(LLMAudit)
+    owned_session_ids = [
+        s.id for s in db.query(ChatSession.id).filter(ChatSession.user_id == current_user.id).all()
+    ]
     if session_id:
-        query = query.filter(LLMAudit.session_id == session_id)
-    logs = query.order_by(LLMAudit.created_at.desc()).limit(limit).all()
+        require_chat_session_owner(session_id, current_user, db)
+        query = db.query(LLMAudit).filter(LLMAudit.session_id == session_id)
+    elif owned_session_ids:
+        query = db.query(LLMAudit).filter(LLMAudit.session_id.in_(owned_session_ids))
+    else:
+        return []
+    logs = query.order_by(LLMAudit.created_at.desc()).limit(min(max(limit, 1), 200)).all()
     return [
         {
             "id": log.id,
@@ -1433,16 +1600,16 @@ def get_locations(country: Optional[str] = None, db: Session = Depends(get_db)):
         data["total"] = len(data["locations"])
     return data
 
-# Include router at root (compatibility for tests / legacy calls) and with /api prefix
+# Include router both at root / and with /api prefix
 app.include_router(router)
 app.include_router(router, prefix="/api")
 
-# Public verification API under /api only, so the SPA owns /passport/verify/:hash in the browser
+# Public verification API under /api only, so the React SPA owns /passport/verify/:hash
 app.add_api_route(
     "/api/passport/verify/{hash_code}",
     verify_passport_public,
     methods=["GET"],
-    tags=["Innovation I1 - Passeport"],
+    tags=["Innovation I1 - Passport"],
 )
 
 # -------------------------------------------------------------
@@ -1455,8 +1622,8 @@ if os.path.exists(frontend_dist):
     from fastapi.responses import FileResponse
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
-        if full_path.startswith("api/") or full_path == "api":
-            raise HTTPException(status_code=404, detail="API route not found")
+        if full_path.startswith("api/") or full_path == "api" or full_path.startswith("uploads/") or full_path == "uploads":
+            raise HTTPException(status_code=404, detail="Not found")
         file_path = os.path.join(frontend_dist, full_path)
         if os.path.exists(file_path) and os.path.isfile(file_path):
             return FileResponse(file_path)

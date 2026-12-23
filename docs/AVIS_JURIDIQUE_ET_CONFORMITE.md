@@ -1,66 +1,66 @@
-# TerraLux AI — Revue juridique et conformité (brouillon interne Phase 4)
+# TerraLux AI — Legal and Compliance Review (Internal Draft, Phase 4)
 
-> Document de travail. Faire relire par un avocat spécialisé (droit numérique, agriculture, environnement) avant toute communication externe, financement ou assurance.
+> Working document. Must be reviewed by specialized legal counsel (digital law, agriculture, environment) before any external communication, financing, or insurance use.
 
-## 1. Statut du produit
+## 1. Product Status
 
-TerraLux AI est un **outil d'aide à la décision agronomique**, et non :
-- un organisme certificateur agricole, forestier ou carbone ;
-- un établissement de crédit, une assurance ou un conseiller financier réglementé ;
-- un service de santé humaine ou vétérinaire ;
-- un distributeur de produits phytosanitaires.
+TerraLux AI is an **agronomic decision-support tool**, and is **not**:
+- an agricultural, forestry, or carbon certification body;
+- a credit institution, insurer, or regulated financial advisor;
+- a human or veterinary healthcare service;
+- a distributor of phytosanitary products.
 
-Les termes « bancable », « certifié », « garanti », « crédit carbone vérifié » ne doivent apparaître dans aucune interface tant qu'aucun tiers accrédité n'a délivré la certification correspondante.
+Terms such as "bankable", "certified", "guaranteed", or "verified carbon credit" must not appear in any user interface unless an accredited third party has issued the corresponding certification.
 
-## 2. Données personnelles et géolocalisation
+## 2. Personal Data and Geolocation
 
-- Les photos de parcelles peuvent contenir des coordonnées GPS et, accessoirement, des éléments identifiants (bâtiments, personnes). Appliquer le principe de minimisation : pas de photo de visage, pas de document d'identité dans les images.
-- Conservation : durée limitée aux besoins du suivi cultural ; suppression sur demande du propriétaire.
-- Droits des personnes : accès, rectification, suppression, limitation (références RGPD UE et loi malgache sur les données à adapter avec le conseiller local).
-- Le registre de traitement existe dans `compliance/registre_traitements_art30.md` et la DPIA simplifiée dans `compliance/DPIA_simplifie.md` ; à mettre à jour après chaque nouveau module (photos, tourisme, météo).
-- Transmissions à des modèles externes (Groq, OpenAI) : aucune donnée personnelle identifiante ne doit être envoyée ; privilégier les requêtes agronomiques anonymisées.
+- Parcel photos may contain GPS coordinates and, incidentally, identifying elements (buildings, people). Apply data minimization: no faces and no identity documents in uploaded images. EXIF metadata is stripped during server-side re-encoding.
+- Retention: limited to crop-monitoring needs; deletion upon owner request.
+- Data subject rights: access, rectification, erasure, restriction (EU GDPR references and local Madagascar data-protection rules to be adapted with local counsel).
+- Processing register maintained in `compliance/registre_traitements_art30.md` and simplified DPIA in `compliance/DPIA_simplifie.md`; update after each new module (photos, tourism, weather).
+- Transmissions to external LLM providers (Groq, OpenAI): do not send personally identifiable information; prefer anonymized agronomic queries.
 
-## 3. Règles sectorielles
+## 3. Sector-Specific Rules
 
 ### Luxembourg
-- Conseil phytosanitaire : orientation vers l'**ASTA** (Administration des services techniques de l'agriculture) et les bonnes pratiques agricoles ; l'application ne calcule ni ne recommande de dose de pesticide.
-- Données agricoles et statistiques : croiser les publications officielles (Statec, ministère de l'Agriculture, de la Viticulture et du Développement rural).
+- Phytosanitary advice: refer to **ASTA** (Administration des services techniques de l'agriculture) and good agricultural practices; the application neither calculates nor recommends pesticide dosages.
+- Agricultural data and statistics: cross-check official publications (Statec, Ministry of Agriculture, Viticulture and Rural Development).
 
-### Madagascar (région Diana)
-- Orientation vers la **DRAE** (Direction Régionale de l'Agriculture et de l'Élevage) et les services locaux pour les conseils culturaux et phytosanitaires.
-- Respect des réglementations foncières locales (titres, concessions, zones protégées) : l'outil ne délivre aucun droit d'occupation du sol.
-- Espèces protégées : vérifier la liste CITES et les aires protégées avant tout projet d'introduction d'essence ; le catalogue proposé est une liste de réflexion, pas une autorisation de plantation.
+### Madagascar (Diana Region)
+- Refer to **DRAE** (Direction Régionale de l'Agriculture et de l'Élevage) and local extension services for crop and phytosanitary guidance.
+- Respect local land-tenure regulations (titles, concessions, protected areas): the tool grants no land-occupancy rights.
+- Protected species: verify the CITES list and protected-area boundaries before introducing any species; the proposed catalog is a planning list, not a planting permit.
 
-## 4. Carbone, forêt et environnement
+## 4. Carbon, Forestry, and Environment
 
-- Les bilans de biomasse sont des **estimations internes** ; aucun crédit carbone n'est émis, vendu ou garanti.
-- Tout projet de compensation nécessite : standard reconnu, ligne de base mesurée, additionnalité, permanence, fuites, vérification indépendante et registre reconnu.
-- Les espèces exotiques potentiellement envahissantes doivent être évaluées avant plantation (analyse de risque environnemental).
+- Biomass balances are **internal estimates**; no carbon credit is issued, sold, or guaranteed.
+- Any carbon offset project requires: a recognized standard, measured baseline, additionality, permanence, leakage accounting, independent verification, and an accredited registry.
+- Potentially invasive exotic species must be assessed before planting (environmental risk review).
 
-## 5. Responsabilité et limites de l'IA
+## 5. Liability and AI Limitations
 
-- L'assistante refuse les questions médicales/vétérinaires et les dosages de pesticides.
-- Les prévisions météo au-delà de 16 jours ne sont pas affichées comme certaines ; seuls des scénarios de stade sont fournis.
-- Les rendements, marges et scores sont des fourchettes de travail ; les décisions réelles engagent l'exploitant et son conseiller.
-- Journal d'audit des appels LLM (`llm_audit`) conservé à des fins de traçabilité, avec modèle utilisé et horodatage.
+- The assistant refuses medical/veterinary questions and synthetic pesticide dosage requests.
+- Weather forecasts beyond 16 days are never presented as certain; only crop-stage scenarios are provided.
+- Yields, margins, and scores are working ranges; real-world decisions remain the responsibility of the operator and their advisor.
+- LLM call audit log (`llm_audit`) is kept for traceability with model identifier and timestamp.
 
-## 6. Propriété intellectuelle et licences
+## 6. Intellectual Property and Licenses
 
-- Code applicatif : définir une licence explicite dans `LICENSE` avant publication publique (la référence privée GitHub ne dispense pas de choix de licence).
-- Données tierces : respecter les conditions des sources (Open-Meteo CC BY 4.0, SoilGrids CC BY 4.0, NASA/NOAA domaine public, FAO ECOCROP conditions FAO).
-- Images de l'interface et icônes : vérifier les licences des paquets npm et des illustrations.
+- Application code: define an explicit license in `LICENSE` before any public release (a private GitHub repository does not waive license selection).
+- Third-party data: comply with source terms (Open-Meteo CC BY 4.0, SoilGrids CC BY 4.0, NASA/NOAA public domain, FAO ECOCROP terms).
+- UI images and icons: verify licenses for npm packages and illustrations.
 
-## 7. Déploiement et sécurité
+## 7. Deployment and Security
 
-- Variables sensibles (`GROQ_API_KEY`, `JWT_SECRET`, `SECRET_KEY`) : stockées dans les secrets Render, jamais dans le dépôt ni le code.
-- Base SQLite sur plan gratuit Render : **volatile** (disque éphémère) ; pour la production réelle, migrer vers une base managée (Postgres) avec sauvegarde automatisée.
-- `CORS_ORIGINS=["*"]` en développement : restreindre aux domaines de production.
-- Uploads : plafond de taille, types de fichiers contrôlés, antivirus/scan à ajouter avant production publique.
-- Vérification d'identité/passeport : le sceau SHA-256 garantit l'intégrité du document, pas l'authenticité légale du titre ; ne pas le présenter comme une vérification officielle.
+- Sensitive variables (`GROQ_API_KEY`, `JWT_SECRET`, `SECRET_KEY`): store exclusively in deployment secrets (e.g. Render), never in the repository or source code.
+- SQLite database on Render free tier: **volatile** (ephemeral disk); for real production, migrate to a managed PostgreSQL database with automated backups and durable object storage (S3/MinIO).
+- `CORS_ORIGINS`: wildcard `*` with credentials is rejected in production; restrict strictly to approved production domains.
+- Uploads: size cap (10 MB), MIME/extension and Pillow integrity validation, server-generated filenames, EXIF stripping, path containment checks; add antivirus scanning before public production.
+- Passport integrity hash: the SHA-256 seal proves document integrity only, not legal title authenticity; do not present it as an official verification.
 
-## 8. Points à faire valider par un professionnel
+## 8. Items Requiring Professional Sign-Off
 
-1. DPO/avocat : registre de traitement et base légale des données GPS/photos.
-2. Avocat agricole : statut des conseils et clauses de non-garantie dans les conditions d'utilisation (`/terms`).
-3. Spécialiste environnemental : liste d'espèces et règle carbone avant toute communication climatique.
-4. Expert cybersécurité : durcissement Render, gestion des secrets et durées de rétention.
+1. DPO/legal counsel: processing register and lawful basis for GPS/photo data.
+2. Agricultural lawyer: advisory status and non-warranty clauses in Terms of Service (`/terms`).
+3. Environmental specialist: species catalog and carbon disclaimer prior to any climate communication.
+4. Cybersecurity expert: deployment hardening, secret rotation, and retention periods.

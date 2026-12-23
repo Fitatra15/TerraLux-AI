@@ -1,11 +1,17 @@
 import React from 'react';
-import { useTranslation } from 'react-i18next';
-import { Menu, Globe, Map, Trees, Activity, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Menu, Globe, Map, Trees, Activity, LogOut, LogIn } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import Logo from './Logo';
 
 export default function Topbar({ onOpenSidebar }) {
-  const { t } = useTranslation();
+  const { isAuthenticated, user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   return (
     <header className="sticky top-0 z-30 h-20 backdrop-blur-xl bg-[#06120D]/85 border-b border-white/10 px-4 sm:px-8 flex items-center justify-between">
@@ -57,11 +63,30 @@ export default function Topbar({ onOpenSidebar }) {
           <span>English (Global)</span>
         </div>
 
-        {/* Sovereign Status */}
+        {/* Hosting Status */}
         <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-mono text-emerald-300">
           <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-glow-mint animate-pulse" />
           <span>EU hosting target</span>
         </div>
+
+        {isAuthenticated ? (
+          <button
+            onClick={handleLogout}
+            title={user?.email}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/15 text-xs font-mono text-slate-200 transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
+        ) : (
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-mono font-bold transition-colors"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Sign In</span>
+          </Link>
+        )}
       </div>
     </header>
   );

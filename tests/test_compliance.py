@@ -22,15 +22,26 @@ client = TestClient(app)
 def setup_db():
     init_db()
 
-def test_right_to_erasure_photo_deletion():
+def test_right_to_erasure_photo_deletion(user_a):
     """
     Vérifie l'Article 17 du RGPD (Droit à l'effacement) :
-    La suppression doit purger physiquement le fichier du disque et de la base.
+    La suppression doit purger physiquement le fichier du disque et de la base
+    pour une parcelle appartenant à l'utilisateur authentifié.
     """
+    user_a_id, headers_a = user_a
     db = SessionLocal()
     try:
-        p = db.query(Parcel).first()
-        assert p is not None
+        p = Parcel(
+            user_id=user_a_id,
+            name="Compliance Photo Parcel",
+            latitude=-12.2794,
+            longitude=49.2914,
+            country="MDG",
+            region="Diana",
+        )
+        db.add(p)
+        db.commit()
+        db.refresh(p)
 
         # 1. Création d'une photo réelle sur le disque
         os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
@@ -48,8 +59,8 @@ def test_right_to_erasure_photo_deletion():
 
         assert os.path.exists(dummy_file_path), "Le fichier temporaire doit exister avant suppression."
 
-        # 2. Appel de l'endpoint DELETE /parcels/{id}/photos
-        resp = client.delete(f"/parcels/{p.id}/photos")
+        # 2. Appel authentifié de l'endpoint DELETE /parcels/{id}/photos
+        resp = client.delete(f"/parcels/{p.id}/photos", headers=headers_a)
         assert resp.status_code == 200, resp.text
         data = resp.json()
         assert data["status"] == "success"
@@ -79,25 +90,23 @@ def test_article_30_processing_registry():
     # Vérification de la description honnête de l'hébergement :
     # le registre doit exister et ne pas affirmer une immunité non auditée.
     heberg = reg["hebergement_souverain"]
-    assert heberg["transfert_hors_ue"], "Le champ de transfert hors UE doit être décrit."
-    assert "vérifier" in heberg["transfert_hors_ue"].lower() or "désactivés par défaut" in heberg["transfert_hors_ue"]
+    assert heberg["transfert_hors_ue"], "Hosting transfer description must be present."
+    assert "verify" in heberg["transfert_hors_ue"].lower() or "disabled by default" in heberg["transfert_hors_ue"].lower()
 
-    # Le passeport est une estimation interne, non une certification bancaire externe
+    # Passport is an internal estimate, not an external banking certification
     act1 = next(a for a in reg["activites_de_traitement"] if a["id"] == "ACT-01")
-    assert "non certifiée" in act1["finalite"]
+    assert "not certified" in act1["finalite"].lower()
 
-    # Vérification des droits des personnes
+    # User rights
     assert "droits_personnes" in reg
     assert "effacement" in reg["droits_personnes"]
 
-def test_llm_inference_audit_trail():
-    """Vérifie la traçabilité souveraine des inférences (table llm_audit)."""
-    # 1. Envoi d'une question au chatbot pour déclencher l'inférence
-    chat_resp = client.post("/chat", json={"message": "Quel est le pH de mon sol ?"})
+def test_llm_inference_audit_trail(auth_headers):
+    """Vérifie la traçabilité des inférences appartenant à l'utilisateur (table llm_audit)."""
+    chat_resp = client.post("/chat", json={"message": "What is my soil pH?"}, headers=auth_headers)
     assert chat_resp.status_code == 200
 
-    # 2. Consultation du journal d'audit
-    audit_resp = client.get("/audit/llm?limit=10")
+    audit_resp = client.get("/audit/llm?limit=10", headers=auth_headers)
     assert audit_resp.status_code == 200
     logs = audit_resp.json()
     assert len(logs) >= 1

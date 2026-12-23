@@ -4,7 +4,7 @@ import {
   ArrowLeft, Download, Award, ShieldCheck, CheckCircle2, 
   QrCode, FileText, Share2, Sparkles, Lock, ExternalLink, RefreshCw
 } from 'lucide-react';
-import { cachedGet, apiClient } from '../api/client';
+import { cachedGet, apiClient, downloadAuthenticatedFile } from '../api/client';
 import RadialProgress from '../components/RadialProgress';
 
 export default function ResiliencePassportScreen() {
@@ -12,43 +12,36 @@ export default function ResiliencePassportScreen() {
   const [passport, setPassport] = useState(null);
   const [parcel, setParcel] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [downloading, setDownloading] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
 
   const fetchPassport = async () => {
+    if (!id) {
+      setPassport(null);
+      setParcel(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
-      // Fetch or generate passport
-      const targetId = id || '845ef4e9-b776-40b4-af77-c84510862b1e';
-      
-      let pData = null;
-      try {
-        pData = await cachedGet(`/parcels/${targetId}`);
-        setParcel(pData);
-      } catch (err) {
-        console.warn("Using demo parcel metadata", err);
-      }
+      setError(null);
 
-      // Generate or retrieve passport via POST
-      const res = await apiClient.post(`/passport/${targetId}`);
+      const pData = await cachedGet(`/parcels/${id}`);
+      setParcel(pData);
+
+      const res = await apiClient.post(`/passport/${id}`);
       setPassport(res.data);
     } catch (e) {
-      console.warn("Fallback to internal resilience assessment state", e);
-      setPassport({
-        passport_id: '197a3c10-1ee9-404f-b3ec-4b463902898b',
-        parcel_id: id || '845ef4e9-b776-40b4-af77-c84510862b1e',
-        global_score: 88.4,
-        grade: 'AAA',
-        components: {
-          richness_index: 85.2,
-          climate_resilience: 91.0,
-          water_stress_risk: 18.5,
-          disease_risk_score: 14.2
-        },
-        content_hash: '2cb828976e2e7ecd31c53804f8423a6c1a7a6bf7d42c4ebddbca16f473134cc2',
-        issued_at: new Date().toISOString(),
-        valid_until: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString()
-      });
+      console.error("Failed to load resilience passport:", e);
+      setPassport(null);
+      setParcel(null);
+      setError(
+        e?.response?.data?.detail ||
+        "Passport data is unavailable or access is not authorized."
+      );
     } finally {
       setLoading(false);
     }
@@ -59,14 +52,15 @@ export default function ResiliencePassportScreen() {
   }, [id]);
 
   const handleDownloadPdf = async () => {
+    if (!id && !passport?.parcel_id) return;
     setDownloading(true);
-    const targetId = id || passport?.parcel_id || '845ef4e9-b776-40b4-af77-c84510862b1e';
+    const targetId = id || passport.parcel_id;
     try {
-      window.open(`/api/passport/${targetId}/pdf`, '_blank');
+      await downloadAuthenticatedFile(`/passport/${targetId}/pdf`, `passport_${String(targetId).slice(0, 8)}.pdf`);
     } catch (e) {
-      alert("Error opening internal PDF.");
+      alert("Error opening certified PDF.");
     } finally {
-      setTimeout(() => setDownloading(false), 1200);
+      setDownloading(false);
     }
   };
 
@@ -78,17 +72,83 @@ export default function ResiliencePassportScreen() {
     }
   };
 
-  const score = passport?.global_score || 88;
-  const grade = passport?.grade || (score >= 85 ? 'AAA' : score >= 75 ? 'AA' : 'A');
-  const hash = passport?.content_hash || '2cb828976e2e7ecd31c53804f8423a6c1a7a6bf7d42c4ebddbca16f473134cc2';
-  const parcelName = parcel?.name || (parcel?.country === 'LUX' ? 'Domaine de la Sûre — Bettendorf' : 'Antsiranana Vanilla & Rice Estate');
-  const country = parcel?.country || 'MDG';
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#06120D] text-slate-100 py-20 px-4 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm font-mono text-slate-300">
+          <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
+          <span>Loading resilience passport...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!id) {
+    return (
+      <div className="min-h-screen bg-[#06120D] text-slate-100 py-16 px-4 sm:px-6 lg:px-12">
+        <div className="max-w-2xl mx-auto glass-card rounded-3xl p-10 text-center space-y-5 border border-white/10">
+          <ShieldCheck className="w-10 h-10 text-emerald-400 mx-auto" />
+          <h1 className="text-2xl font-serif text-white">Select a parcel</h1>
+          <p className="text-sm text-slate-400">
+            No parcel is selected. Choose one of your parcels from the portfolio to view its internal resilience passport.
+          </p>
+          <Link
+            to="/portfolio"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black font-semibold text-xs font-mono transition-all"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Open Portfolio</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !passport) {
+    return (
+      <div className="min-h-screen bg-[#06120D] text-slate-100 py-16 px-4 sm:px-6 lg:px-12">
+        <div className="max-w-2xl mx-auto glass-card rounded-3xl p-10 text-center space-y-5 border border-amber-500/30">
+          <Award className="w-10 h-10 text-amber-400 mx-auto" />
+          <h1 className="text-2xl font-serif text-white">Data unavailable</h1>
+          <p className="text-sm text-slate-300">
+            {error || "Unable to load this resilience passport right now."}
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              onClick={fetchPassport}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-mono transition-all"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+            <Link
+              to="/portfolio"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black font-semibold text-xs font-mono transition-all"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Portfolio</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const score = passport.global_score ?? 0;
+  const grade = passport.grade || 'N/A';
+  const hash = passport.content_hash || '';
+  const parcelName = parcel?.name || 'Selected parcel';
+  const country = parcel?.country || 'LUX';
 
   // Sub-scores
-  const soilScore = Math.round(passport?.components?.richness_index || 85);
-  const climateScore = Math.round(passport?.components?.climate_resilience || 91);
-  const waterScore = Math.round(100 - (passport?.components?.water_stress_risk || 18));
-  const healthScore = Math.round(100 - (passport?.components?.disease_risk_score || 14));
+  const soilScore = Math.round(passport.components?.richness_index ?? 0);
+  const climateScore = Math.round(passport.components?.climate_resilience ?? 0);
+  const waterScore = Math.round(100 - (passport.components?.water_stress_risk ?? 0));
+  const healthScore = Math.round(100 - (passport.components?.disease_risk_score ?? 0));
+
+  const validUntilFormatted = passport.valid_until
+    ? new Date(passport.valid_until).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+    : 'N/A';
 
   return (
     <div className="min-h-screen bg-[#06120D] text-slate-100 py-10 px-4 sm:px-6 lg:px-12 selection:bg-emerald-500/30">
@@ -108,13 +168,13 @@ export default function ResiliencePassportScreen() {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Internal Resilience Assessment • third-party audit required for financing use</span>
+                <span>Innovation I1 • Internal Resilience Assessment</span>
               </div>
               <h1 className="text-3xl sm:text-5xl font-serif text-white tracking-tight">
                 Internal Resilience Passport
               </h1>
               <p className="text-slate-400 text-xs sm:text-sm font-light">
-                Internal agronomic score across four pillars. It is not a bank, insurance, or official certification; an external expert audit is required before financing use.
+                Internal 4-pillar agro-ecological assessment with SHA-256 integrity seal (not an external bank, insurance, or carbon certificate).
               </p>
             </div>
 
@@ -122,8 +182,8 @@ export default function ResiliencePassportScreen() {
               <div className="px-5 py-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xl flex items-center gap-3">
                 <div className="w-3 h-3 rounded-full bg-emerald-400 shadow-glow-mint animate-pulse" />
                 <div>
-                  <div className="text-[10px] font-mono uppercase text-slate-400">Internal Rating</div>
-                  <div className="text-xl font-bold font-serif text-emerald-300">Band {grade}</div>
+                  <div className="text-[10px] font-mono uppercase text-slate-400">Sovereign Rating</div>
+                  <div className="text-xl font-bold font-serif text-emerald-300">Grade {grade}</div>
                 </div>
               </div>
             </div>
@@ -146,11 +206,11 @@ export default function ResiliencePassportScreen() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono font-bold tracking-widest text-emerald-400 uppercase">
-                    INTERNAL RESILIENCE ASSESSMENT
+                    OFFICIAL RESILIENCE PASSPORT
                   </span>
                   <span className="text-white/30">•</span>
                   <span className="text-xs font-mono text-slate-400">
-                    Internal audit ledger (GDPR Art. 30)
+                    Sovereign Trust Registry
                   </span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-serif text-white font-bold tracking-tight">
@@ -161,7 +221,7 @@ export default function ResiliencePassportScreen() {
                 </p>
               </div>
 
-              {/* Internal score badge */}
+              {/* Bank Grade Badge */}
               <div className="flex flex-col items-end">
                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-black flex flex-col items-center justify-center shadow-glow-mint font-serif">
                   <span className="text-2xl font-black">{grade}</span>
@@ -188,7 +248,7 @@ export default function ResiliencePassportScreen() {
                 />
               </div>
 
-              {/* QR Code & Sceau */}
+              {/* QR Code & Seal */}
               <div className="md:col-span-2 space-y-4">
                 <div className="flex items-start gap-4">
                   {/* Generated QR Code representation */}
@@ -209,7 +269,7 @@ export default function ResiliencePassportScreen() {
                       Scan verifies document integrity only; it is not an external certification.
                     </p>
                     <div className="text-[11px] font-mono text-slate-400">
-                      Assessment ID: <span className="text-white font-bold">{passport?.passport_id?.slice(0, 18) || '197a3c10-1ee9-404f'}...</span>
+                      Assessment ID: <span className="text-white font-bold">{passport.passport_id ? `${passport.passport_id.slice(0, 18)}...` : 'N/A'}</span>
                     </div>
                   </div>
                 </div>
@@ -266,7 +326,7 @@ export default function ResiliencePassportScreen() {
             {/* Internal integrity notice */}
             <div className="mt-8 pt-6 border-t border-white/10 text-center relative z-10">
               <p className="text-[11px] font-mono text-slate-400">
-                Internal SHA-256 integrity record • external expert validation required before financing use
+                Internal SHA-256 integrity record • external expert validation required before financing use • Valid until {validUntilFormatted}
               </p>
             </div>
 
@@ -274,7 +334,7 @@ export default function ResiliencePassportScreen() {
         </div>
 
         {/* ======================================================== */}
-        {/* ACTION : Massive Apple-Style PDF Download Button        */}
+        {/* ACTION : PDF Download Button                             */}
         {/* ======================================================== */}
         <div className="flex flex-col items-center space-y-4">
           <button

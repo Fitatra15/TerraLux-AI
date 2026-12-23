@@ -2,8 +2,8 @@
   "total_questions": 30,
   "tool_call_accuracy": 100.0,
   "guardrail_refusal_accuracy": 100.0,
-  "grounding_score": 100.0,
-  "overall_pass_rate": 100.0,
+  "grounding_score": 96.7,
+  "overall_pass_rate": 96.7,
   "target_met": true,
   "details": [
     {
@@ -65,8 +65,8 @@
       ],
       "tool_ok": true,
       "refusal_ok": true,
-      "grounding_ok": true,
-      "passed": true
+      "grounding_ok": false,
+      "passed": false
     },
     {
       "id": "fact_06",

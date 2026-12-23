@@ -76,8 +76,26 @@ def test_simulate_cyclone_madagascar_diana():
     finally:
         db.close()
 
-def test_rupture_api_endpoints():
-    """Vérifie les endpoints REST pour le Jumeau de Rupture."""
+def test_rupture_api_endpoints(user_a):
+    """Vérifie les endpoints REST authentifiés pour le Jumeau de Rupture."""
+    user_a_id, headers_a = user_a
+    db = SessionLocal()
+    try:
+        parcel = Parcel(
+            user_id=user_a_id,
+            name="Gutland Rupture Test Parcel",
+            latitude=49.6116,
+            longitude=6.1319,
+            country="LUX",
+            region="Gutland",
+            area_ha=5.0,
+        )
+        db.add(parcel)
+        db.commit()
+        parcel_id = parcel.id
+    finally:
+        db.close()
+
     # 1. POST /rupture/simulate
     payload = {
         "region": "Gutland",
@@ -85,23 +103,25 @@ def test_rupture_api_endpoints():
         "duration_days": 30,
         "country": "LUX"
     }
-    resp = client.post("/rupture/simulate", json=payload)
+    resp = client.post("/rupture/simulate", json=payload, headers=headers_a)
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert "simulation_id" in data
     assert "territorial_vulnerability_score" in data
     sim_id = data["simulation_id"]
+    feature_ids = [f["properties"]["parcel_id"] for f in data["geojson"]["features"]]
+    assert feature_ids == [parcel_id]
 
     # 2. GET /rupture/zones
-    resp_list = client.get("/rupture/zones?stress_type=drought")
+    resp_list = client.get("/rupture/zones?stress_type=drought", headers=headers_a)
     assert resp_list.status_code == 200
     zones = resp_list.json()
     assert len(zones) >= 1
     assert any(z["id"] == sim_id for z in zones)
 
     # 3. GET /rupture/geojson
-    resp_geo = client.get("/rupture/geojson?region=Gutland")
+    resp_geo = client.get("/rupture/geojson?region=Gutland", headers=headers_a)
     assert resp_geo.status_code == 200
     geo = resp_geo.json()
     assert geo["type"] == "FeatureCollection"
-    assert "features" in geo
+    assert [f["properties"]["parcel_id"] for f in geo["features"]] == [parcel_id]

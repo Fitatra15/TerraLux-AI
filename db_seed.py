@@ -94,7 +94,12 @@ def seed_database(dry_run: bool = False):
             db.commit()
             logger.info(f"Plantes : {len(df_plants)} espèces et liaisons pays ensemencées.")
 
-        # 2. Parcelles, Profils de sol & Observations
+        # 2. Parcelles de démonstration, Profils de sol & Observations
+        from app.config import settings
+        if not settings.SEED_DEMO_PARCELS:
+            logger.info("SEED_DEMO_PARCELS=False : création des parcelles de démonstration sans propriétaire ignorée.")
+            return
+
         for key, info in DEMO_POINTS.items():
             parcel = db.query(Parcel).filter(
                 Parcel.latitude == info["lat"],

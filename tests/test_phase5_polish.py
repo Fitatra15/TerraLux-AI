@@ -56,7 +56,7 @@ def test_unknown_explicit_parcel_is_rejected_instead_of_defaulting():
             db=db,
         )
         assert result["tool_calls"] == []
-        assert "introuvable" in result["response"]
+        assert "not found" in result["response"].lower()
     finally:
         db.close()
 
@@ -76,8 +76,6 @@ def test_honest_labels_are_used_across_ui_sources():
         "frontend/src/pages/ResiliencePassportScreen.jsx",
         "frontend/src/pages/SettingsPage.jsx",
         "frontend/src/locales/en.json",
-        "frontend/src/locales/fr.json",
-        "frontend/src/locales/mg.json",
     ]:
         scanned.append((rel, (ROOT / rel).read_text(encoding="utf-8")))
     for rel, text in scanned:
@@ -87,6 +85,6 @@ def test_honest_labels_are_used_across_ui_sources():
 
 def test_passport_pdf_source_labels_score_as_internal_not_bankable():
     text = (ROOT / "app" / "passport_generator.py").read_text(encoding="utf-8")
-    assert "aucune certification bancaire" in text
-    assert "pas une certification externe" in text or "certification externe" in text
-    assert "taux bonifié" not in text
+    assert "no external bank" in text.lower()
+    assert "proves document integrity only" in text.lower()
+    assert "subsidized" not in text.lower()

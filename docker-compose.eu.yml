@@ -77,8 +77,9 @@ services:
         condition: service_started
     environment:
       - DATABASE_URL=postgresql://terralux_eu:${DB_SOVEREIGN_PASSWORD:-terralux_eu_secure_pass_2026}@db:5432/terralux_sovereign_db
-      - JWT_SECRET=${JWT_SECRET:-terralux_eu_sovereign_master_key_2026}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - JWT_ALGORITHM=HS256
+      - CORS_ORIGINS=${CORS_ORIGINS:-[]}
       - MINIO_ENDPOINT=storage:9000
       - MINIO_ACCESS_KEY=${STORAGE_USER:-terralux_storage_admin}
       - MINIO_SECRET_KEY=${STORAGE_PASSWORD:-terralux_storage_secret_eu_2026}

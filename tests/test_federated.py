@@ -58,10 +58,10 @@ def test_fedavg_simulation_convergence():
     finally:
         db.close()
 
-def test_federated_api_endpoints():
-    """Vérifie les endpoints REST pour l'apprentissage fédéré."""
+def test_federated_api_endpoints(auth_headers):
+    """Vérifie les endpoints REST authentifiés pour l'apprentissage fédéré."""
     # 1. POST /federated/round (Simulation 3 rounds)
-    resp = client.post("/federated/round?simulate_3_rounds=true&epsilon=1.0")
+    resp = client.post("/federated/round?simulate_3_rounds=true&epsilon=1.0", headers=auth_headers)
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert data["status"] == "COMPLETED"
@@ -69,7 +69,7 @@ def test_federated_api_endpoints():
     assert data["data_sovereignty_verified"] is True
 
     # 2. GET /federated/status
-    resp_status = client.get("/federated/status")
+    resp_status = client.get("/federated/status", headers=auth_headers)
     assert resp_status.status_code == 200
     st_data = resp_status.json()
     assert st_data["network_active"] is True
