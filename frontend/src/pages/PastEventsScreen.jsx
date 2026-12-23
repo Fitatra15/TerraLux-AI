@@ -9,6 +9,7 @@ import {
   Wind, Award, Activity, Sparkles, AlertTriangle, Info, Globe, ExternalLink
 } from 'lucide-react';
 import { apiClient, cachedGet } from '../api/client';
+import ProvenanceBadge from '../components/ProvenanceBadge';
 
 export default function PastEventsScreen() {
   const { id } = useParams();
@@ -180,12 +181,24 @@ export default function PastEventsScreen() {
         <div className="glass-card rounded-3xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-xl font-serif text-white flex items-center gap-2">
-                <span>Vegetation Index & Historical Shocks (NDVI)</span>
+              <h2 className="text-xl font-serif text-white flex flex-wrap items-center gap-2">
+                <span>Vegetation Index & Historical Shocks (Illustrative)</span>
                 <Sparkles className="w-4 h-4 text-emerald-400" />
+                <ProvenanceBadge
+                  theme="dark"
+                  provenance={{
+                    status: 'SIMULATED',
+                    source: 'Static frontend illustrative curve (not fetched from Sentinel-2 or NASA POWER)',
+                    method: 'illustrative_reference_series',
+                    geographic_coverage: 'Generic seasonal profile',
+                    uncertainty: 'Illustrative demo shape only — not a measured NDVI time series for this parcel.',
+                    limitations: ['Real Sentinel-2 NDVI/NDWI ingestion is planned for Phase 1.1 (Earth Observation Intelligence).'],
+                    model_or_method_version: 'ui-illustrative-v1',
+                  }}
+                />
               </h2>
               <p className="text-xs text-slate-400 font-mono">
-                NASA POWER time series soil-corrected and fused with IBTrACS hurricane archive
+                Illustrative seasonal vegetation curve (not live parcel-level satellite NDVI)
               </p>
             </div>
 

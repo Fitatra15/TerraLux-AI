@@ -272,6 +272,166 @@ def build_weather_current_provenance(weather_payload: Dict[str, Any]) -> Dict[st
     ).model_dump()
 
 
+def build_weather_reference_provenance(ref_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/weather/reference (NASA POWER rolling 12-month baseline).
+    Maps `live` -> REAL, `degraded`/missing -> UNAVAILABLE.
+    """
+    raw_mode = ref_payload.get("data_mode")
+    status = map_legacy_data_mode(raw_mode)
+    period = ref_payload.get("period") if isinstance(ref_payload.get("period"), dict) else {}
+    period_str = f"{period.get('start')} to {period.get('end')}" if period.get("start") and period.get("end") else None
+    source = str(ref_payload.get("source") or "NASA POWER Daily Agroclimatology (source unreported)")
+    uncertainty = (
+        "Satellite reanalysis grid cell average (0.5° × 0.625°); not a weather forecast or on-site gauge."
+        if status == DataStatus.REAL
+        else "NASA POWER climate reference unavailable; no baseline values were invented."
+    )
+    return build_provenance(
+        source=source,
+        status=status,
+        acquired_at=None,
+        method="satellite_reanalysis_rolling_12m_d_minus_4",
+        resolution="0.5° × 0.625° grid, daily",
+        geographic_coverage=f"Rolling 12-month window ({period_str})" if period_str else None,
+        uncertainty=uncertainty,
+        limitations=["Historical reference baseline only; never a deterministic forecast."],
+        model_or_method_version="weather_service-v1",
+        reproducibility={
+            "data_mode": raw_mode,
+            "period": period or None,
+            "days_observed": ref_payload.get("days_observed"),
+        },
+    ).model_dump()
+
+
+def build_disease_watch_provenance(env_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/parcels/{id}/diseases (rule-based weather crop watch).
+    Always ESTIMATED (environmental favorability rules, never a pathogen test)
+    or UNAVAILABLE when upstream recent climate observations are missing.
+    """
+    env_mode = env_payload.get("data_mode")
+    has_obs = (
+        env_payload.get("mean_temperature_c") is not None
+        or env_payload.get("mean_relative_humidity_pct") is not None
+    )
+    if env_mode == "degraded" or not has_obs:
+        status = DataStatus.UNAVAILABLE
+        uncertainty = "Recent climate observations unavailable; disease-watch rules cannot be evaluated reliably."
+    else:
+        status = DataStatus.ESTIMATED
+        uncertainty = "Rule-based environmental favorability score, not confirmed pathogen detection."
+
+    period = env_payload.get("period") if isinstance(env_payload.get("period"), dict) else {}
+    period_str = f"{period.get('start')} to {period.get('end')}" if period.get("start") and period.get("end") else None
+    source = str(env_payload.get("source") or "Rule-based weather crop watch (NASA POWER 14d)")
+    return build_provenance(
+        source=source,
+        status=status,
+        acquired_at=None,
+        method="crop_weather_threshold_rules",
+        resolution="Parcel level, rolling 14-day window",
+        geographic_coverage=period_str,
+        uncertainty=uncertainty,
+        limitations=[
+            "Not a certified phytosanitary diagnosis.",
+            "Confirm in the field and consult ASTA (Luxembourg) or DRAE (Madagascar) before treatment.",
+        ],
+        model_or_method_version="weather_service-v1",
+        reproducibility={"env_data_mode": env_mode, "period": period or None},
+    ).model_dump()
+
+
+def build_reforestation_plan_provenance(plan_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Provenance for GET /api/reforestation/plan (multi-use catalog + internal biomass estimate).
+    Always ESTIMATED — never certified carbon credits or field-measured biomass.
+    """
+    country = plan_payload.get("country")
+    area_ha = plan_payload.get("area_ha")
+    planted_ha = plan_payload.get("planted_area_ha_estimate")
+    return build_provenance(
+        source="TerraLux internal ecozone multi-use species catalog",
+        status=DataStatus.ESTIMATED,
+        acquired_at=None,
+        method="catalog_mean_tco2_ha_yr_times_estimated_area",
+        resolution="Parcel-level planning estimate (12% assumed companion-tree share)",
+        geographic_coverage=str(country) if country else None,
+        uncertainty="Indicative planning estimate; actual survival, growth, and biomass depend on local site conditions.",
+        limitations=[
+            "Not certified; carbon credits require a recognized standard (e.g., VCS, Plan Vivo) and external auditor.",
+            "Species selection should be checked against local land-tenure and protected-species rules.",
+        ],
+        model_or_method_version="restoration_service-v1",
+        reproducibility={
+            "data_mode": plan_payload.get("data_mode"),
+            "area_ha": area_ha,
+            "planted_area_ha_estimate": planted_ha,
+        },
+    ).model_dump()
+
+
+def build_passport_provenance(passport_obj: Any) -> Dict[str, Any]:
+    """
+    Provenance for GET/POST /api/passport/{parcel_id}.
+    Always ESTIMATED — internal composite score; SHA-256 proves document integrity only.
+    """
+    sources_raw = getattr(passport_obj, "data_sources", None)
+    if isinstance(sources_raw, list) and sources_raw:
+        source_str = ", ".join(str(s) for s in sources_raw)
+    else:
+        source_str = "TerraLux internal 4-pillar engine (source list unavailable)"
+    issued_at = getattr(passport_obj, "issued_at", None)
+    issued_iso = issued_at.isoformat() if hasattr(issued_at, "isoformat") else (str(issued_at) if issued_at else None)
+    engine_ver = getattr(passport_obj, "engine_version", None) or "unknown"
+    content_hash = getattr(passport_obj, "content_hash", None)
+    return build_provenance(
+        source=source_str,
+        status=DataStatus.ESTIMATED,
+        acquired_at=issued_iso,
+        method="weighted_composite_score_with_sha256_integrity_seal",
+        resolution="Parcel level (4-pillar composite)",
+        geographic_coverage="Single registered parcel",
+        uncertainty="Internal advisory score band; not externally audited or bankable.",
+        limitations=[
+            "SHA-256 seal proves document integrity only, not legal title authenticity or external certification.",
+            "Requires independent review by a bank, insurer, or carbon registry for financing use.",
+        ],
+        model_or_method_version=str(engine_ver),
+        reproducibility={
+            "engine_version": str(engine_ver),
+            "content_hash_prefix": str(content_hash)[:12] if content_hash else None,
+        },
+    ).model_dump()
+
+
+def build_rupture_simulation_provenance(sim_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Provenance for POST /api/rupture/simulate.
+    Always SIMULATED — spatial stress propagation scenario, never a real-world measurement.
+    """
+    return build_provenance(
+        source="TerraLux internal spatial stress propagation model",
+        status=DataStatus.SIMULATED,
+        acquired_at=datetime.now(timezone.utc).isoformat(),
+        method="haversine_scenario_propagation",
+        resolution="User-owned parcel graph (15 km interaction radius)",
+        geographic_coverage=str(sim_payload.get("region") or sim_payload.get("country") or "Unspecified"),
+        uncertainty="Hypothetical stress scenario; does not predict exact failure dates or real-world yields.",
+        limitations=[
+            "Output is a scenario simulation, not an empirical observation or catastrophe forecast.",
+            "Parameters are restricted strictly to the authenticated user's parcels.",
+        ],
+        model_or_method_version="rupture_twin-v1",
+        reproducibility={
+            "simulation_id": sim_payload.get("simulation_id"),
+            "stress_type": sim_payload.get("stress_type"),
+            "duration_days": sim_payload.get("duration_days"),
+        },
+    ).model_dump()
+
+
 def build_runtime_provenance_report() -> Dict[str, Any]:
     """
     Returns an honest, runtime-aware provenance report for GET /api/system/provenance.

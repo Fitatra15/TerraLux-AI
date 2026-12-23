@@ -87,14 +87,14 @@
 - **Risks & Limits:** Domain gap between lab images (PlantVillage) and real field photos; Render 512 MB RAM budget requires compact quantized/small CNN (`MobileNetV3-Small`).
 
 ### 0.6 Data Provenance & Traceability
-- **Status:** `IN PROGRESS` *(audit, spec, unified `app/provenance.py`, authenticated `GET /api/system/provenance`, and backward-compatible `provenance` metadata on `GET /api/weather/current` implemented; remaining API routes & UI badges pending)*
+- **Status:** `IN PROGRESS` *(core API routes and reusable English-only `ProvenanceBadge` component integrated across Weather, Disease Watch, Reforestation, Passport, and Illustrative Vegetation Chart; remaining routes & live end-to-end visual check pending)*
 - **Goal:** Establish a single cross-cutting provenance and traceability contract across every data source, estimate, AI output, and simulation.
 - **Sub-missions:**
   - Audit existing `source`, `data_mode`, `engine_version`, `data_sources`, `model_info` fields — `COMPLETED`.
   - Unified `DataStatus` (`REAL`/`ESTIMATED`/`SIMULATED`/`UNAVAILABLE`) + `ProvenanceRecord` + `build_module_provenance_catalog()` — `COMPLETED`.
-  - Authenticated runtime endpoint `GET /api/system/provenance` + backward-compatible `provenance` block on `GET /api/weather/current` — `COMPLETED`.
-  - Attach `provenance` metadata across remaining routes (`/weather/reference`, `/parcels/{id}/diseases`, `/reforestation/plan`, `/passport/{id}`, `/rupture/simulate`) — `NOT STARTED`.
-  - Add UI provenance badges distinguishing real observations, estimates, simulations, and unavailable data — `NOT STARTED`.
+  - Authenticated runtime endpoint `GET /api/system/provenance` + `provenance` metadata on `/api/weather/current`, `/api/weather/reference`, `/api/parcels/{id}/diseases`, `/api/reforestation/plan`, `/api/passport/{id}` (GET/POST), and `/api/rupture/simulate` — `COMPLETED`.
+  - Reusable accessible English `ProvenanceBadge.jsx` integrated into `ParcelDetail.jsx`, `ReforestationPlanScreen.jsx`, `ResiliencePassportScreen.jsx`, and `PastEventsScreen.jsx` (illustrative curve honestly marked `SIMULATED`) — `COMPLETED`.
+  - Remaining routes (`/parcels/{id}/soil`, `/parcels/{id}/recommendation`, `/parcels/{id}/economics`, `/restoration/plan` dynamic) + dedicated rupture simulation UI — `NOT STARTED`.
 - **Dependencies:** 0.4, 0.5.
 - **Technologies:** Pydantic v2, FastAPI, React.
 - **Required Data:** Existing module metadata & upstream API headers.

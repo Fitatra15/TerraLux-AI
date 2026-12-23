@@ -711,7 +711,9 @@ def parcel_disease_risks(
         crop_name = top.plant.name_en or top.plant.scientific_name or top.plant.name_fr
 
     risks = assess_disease_risks(crop_name, env)
-    return [DiseaseRiskOut(**r) for r in risks]
+    from app.provenance import build_disease_watch_provenance
+    prov = build_disease_watch_provenance(env)
+    return [DiseaseRiskOut(**r, provenance=prov) for r in risks]
 
 # -------------------------------------------------------------
 # 8. Leaf Image Diagnosis & Context Fusion
@@ -956,7 +958,10 @@ def weather_reference(
     """12-month climate reference (NASA POWER) strictly scoped to an owned parcel."""
     parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.weather_service import get_reference_12_months
-    return get_reference_12_months(parcel.latitude, parcel.longitude)
+    from app.provenance import build_weather_reference_provenance
+    ref_data = get_reference_12_months(parcel.latitude, parcel.longitude)
+    ref_data["provenance"] = build_weather_reference_provenance(ref_data)
+    return ref_data
 
 
 @router.get("/weather/stage-brief", tags=["Weather"])
@@ -1061,7 +1066,7 @@ def get_dynamic_restoration_plan_endpoint(
                 "recommended_species": [],
                 "species": [],
                 "tavily_sources": [],
-                "message": "Aucune parcelle disponible pour cet utilisateur."
+                "message": "No parcel available for this user."
             }
         target_id = first_owned.id
     from app.dynamic_engine import DynamicDataEngine
@@ -1103,7 +1108,10 @@ def reforestation_plan(
         parcel = db.query(Parcel).filter(Parcel.user_id == current_user.id).first()
     if not parcel:
         raise HTTPException(status_code=404, detail="No parcel available for this user.")
-    return build_restoration_plan(parcel, _parcel_country(parcel))
+    from app.provenance import build_reforestation_plan_provenance
+    plan = build_restoration_plan(parcel, _parcel_country(parcel))
+    plan["provenance"] = build_reforestation_plan_provenance(plan)
+    return plan
 
 
 @router.get("/tourism/attractions", tags=["Restoration"])
@@ -1231,6 +1239,11 @@ def get_backtest_report(
 # -------------------------------------------------------------
 # 15. Innovation I1 : Passeport de Résilience (Actif Financier Bancable)
 # -------------------------------------------------------------
+def _passport_provenance(passport_obj):
+    from app.provenance import build_passport_provenance
+    return build_passport_provenance(passport_obj)
+
+
 @router.post("/passport/{parcel_id}", tags=["Innovation I1 - Passeport"])
 def create_or_update_passport(
     parcel_id: str,
@@ -1259,7 +1272,8 @@ def create_or_update_passport(
             "qr_code_url": passport.qr_code_url,
             "pdf_path": passport.pdf_path,
             "issued_at": passport.issued_at.isoformat(),
-            "valid_until": passport.valid_until.isoformat()
+            "valid_until": passport.valid_until.isoformat(),
+            "provenance": _passport_provenance(passport),
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -1306,7 +1320,8 @@ def get_passport_info(
         "content_hash": p.content_hash,
         "qr_code_url": p.qr_code_url,
         "issued_at": p.issued_at.isoformat(),
-        "valid_until": p.valid_until.isoformat()
+        "valid_until": p.valid_until.isoformat(),
+        "provenance": _passport_provenance(p),
     }
 
 @router.get("/passport/{parcel_id}/pdf", tags=["Innovation I1 - Passeport"])
@@ -1391,6 +1406,8 @@ def simulate_rupture_endpoint(
             db=db,
             user_id=current_user.id,
         )
+        from app.provenance import build_rupture_simulation_provenance
+        results["provenance"] = build_rupture_simulation_provenance(results)
         return results
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

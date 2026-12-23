@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cachedGet, apiClient, downloadAuthenticatedFile } from '../api/client';
 import RadialProgress from '../components/RadialProgress';
+import ProvenanceBadge from '../components/ProvenanceBadge';
 
 export default function ResiliencePassportScreen() {
   const { id } = useParams();
@@ -166,9 +167,16 @@ export default function ResiliencePassportScreen() {
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-6 border-b border-white/[0.08]">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Innovation I1 • Internal Resilience Assessment</span>
+              <div className="inline-flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Innovation I1 • Internal Resilience Assessment</span>
+                </div>
+                <ProvenanceBadge
+                  provenance={passport.provenance}
+                  status="ESTIMATED"
+                  theme="dark"
+                />
               </div>
               <h1 className="text-3xl sm:text-5xl font-serif text-white tracking-tight">
                 Internal Resilience Passport

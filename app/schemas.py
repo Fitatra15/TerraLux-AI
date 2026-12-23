@@ -171,6 +171,7 @@ class DiseaseRiskOut(BaseModel):
     reason: Optional[str] = None
     source: Optional[str] = None
     observed: Optional[Dict[str, Any]] = None
+    provenance: Optional[Dict[str, Any]] = None
 
 # --- Diagnosis (Leaf Vision & Multimodal Context Fusion — Mission 0.5) ---
 class DiagnosisResponse(BaseModel):

@@ -13,6 +13,7 @@ import { cachedGet, apiClient, downloadAuthenticatedFile } from '../api/client';
 import ChatWidget from '../components/ChatWidget';
 import LeafDiagnoseModal from '../components/LeafDiagnoseModal';
 import AuthenticatedImage from '../components/AuthenticatedImage';
+import ProvenanceBadge from '../components/ProvenanceBadge';
 import { 
   getNasaGibsTileUrl, 
   NASA_GIBS_ATTRIBUTION,
@@ -544,12 +545,16 @@ export default function ParcelDetail() {
 
           {/* Phase 1 — Météo temps réel, référence 12 mois, brief de stade */}
           <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-sm space-y-4">
-            <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center justify-between">
-              <span className="flex items-center gap-2"><CloudSun className="w-4 h-4 text-accent" /> Live Weather & Climate Reference</span>
-              <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full ${weather?.data_mode === 'live' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                {weather?.data_mode === 'live' ? 'Open-Meteo live' : 'Degraded mode'}
-              </span>
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center gap-2">
+                <CloudSun className="w-4 h-4 text-accent" /> Live Weather & Climate Reference
+              </h3>
+              <ProvenanceBadge
+                provenance={weather?.provenance}
+                status={weather?.data_mode === 'live' ? 'REAL' : 'UNAVAILABLE'}
+                theme="light"
+              />
+            </div>
 
             {weather?.current && (
               <div className="grid grid-cols-2 gap-2 text-xs">
@@ -584,8 +589,15 @@ export default function ParcelDetail() {
             )}
 
             {reference && (
-              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100 space-y-1">
-                <div className="text-[10px] font-bold text-emerald-800 uppercase flex items-center gap-1"><Layers className="w-3 h-3" /> Reference — last 12 months (NASA POWER, J-4)</div>
+              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold text-emerald-800 uppercase flex items-center gap-1"><Layers className="w-3 h-3" /> Reference — last 12 months (NASA POWER, D-4)</div>
+                  <ProvenanceBadge
+                    provenance={reference?.provenance}
+                    status={reference?.data_mode === 'live' ? 'REAL' : 'UNAVAILABLE'}
+                    theme="light"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-1 text-[11px] text-gray-700">
                   <span>Rainfall: <b>{reference.total_rain_mm ?? '—'} mm</b></span>
                   <span>Mean T: <b>{reference.mean_temperature_c ?? '—'} °C</b></span>
@@ -622,17 +634,26 @@ export default function ParcelDetail() {
 
           {/* 3. Bloc Risques Maladies (Prompt 2.3 & 7) */}
           <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-sm space-y-3">
-            <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-accent" />
-              <span>Sanitary & Pathogen Risks</span>
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-forest uppercase tracking-wider flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-accent" />
+                <span>Sanitary & Pathogen Risks</span>
+              </h3>
+              {diseases.length > 0 && (
+                <ProvenanceBadge
+                  provenance={diseases[0]?.provenance}
+                  status={diseases[0]?.provenance?.status || 'ESTIMATED'}
+                  theme="light"
+                />
+              )}
+            </div>
 
             <div className="space-y-2">
               {diseases.map((d, idx) => (
                 <div key={idx} className="p-3 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold text-gray-800 block">{d.disease}</span>
-                    <span className="text-[10px] text-gray-500">Confiance: {Math.round(d.confidence * 100)}%{d.source ? ` • ${d.source}` : ''}</span>
+                    <span className="text-[10px] text-gray-500">Confidence: {Math.round(d.confidence * 100)}%{d.source ? ` • ${d.source}` : ''}</span>
                     {d.reason && <span className="text-[10px] text-gray-600 block mt-0.5 max-w-xs">{d.reason}</span>}
                   </div>
                   <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${

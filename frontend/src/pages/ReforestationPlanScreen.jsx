@@ -8,6 +8,7 @@ import {
   MapPin, Compass, Search, Globe
 } from 'lucide-react';
 import { apiClient, downloadAuthenticatedFile } from '../api/client';
+import ProvenanceBadge from '../components/ProvenanceBadge';
 import { 
   getNasaGibsTileUrl, 
   NASA_GIBS_ATTRIBUTION, 
@@ -371,12 +372,19 @@ export default function ReforestationPlanScreen() {
 
         </div>
 
-        {/* Phase 3 : plan multi-usages (peuples + environnement) */}
+        {/* Phase 3: multi-use plan (community + environment) */}
         {multiPlan && (
           <section className="space-y-6">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h2 className="text-2xl font-serif text-white">Arbres utiles aux populations et à l'environnement</h2>
-              <span className="text-[11px] font-mono text-slate-400">{multiPlan.country} • {multiPlan.parcel_name}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <h2 className="text-2xl font-serif text-white">Multi-Use Trees for People and Ecosystems</h2>
+              <div className="flex items-center gap-2.5">
+                <ProvenanceBadge
+                  provenance={multiPlan.provenance}
+                  status="ESTIMATED"
+                  theme="dark"
+                />
+                <span className="text-[11px] font-mono text-slate-400">{multiPlan.country} • {multiPlan.parcel_name}</span>
+              </div>
             </div>
 
             <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -392,10 +400,10 @@ export default function ReforestationPlanScreen() {
                     ))}
                   </div>
                   <div className="text-xs text-slate-300 space-y-1">
-                    <div><span className="text-slate-500">Bois :</span> {sp.wood_use}</div>
-                    <div><span className="text-slate-500">Écartement :</span> {sp.spacing_m} m • <span className="text-slate-500">1ère récolte :</span> {sp.cycle_months_to_first_harvest} mois</div>
+                    <div><span className="text-slate-500">Wood use:</span> {sp.wood_use}</div>
+                    <div><span className="text-slate-500">Spacing:</span> {sp.spacing_m} m • <span className="text-slate-500">First harvest:</span> {sp.cycle_months_to_first_harvest} months</div>
                     <div className="text-slate-400">{sp.role}</div>
-                    <div className="text-[10px] font-mono text-slate-500">Estimation biomasse interne : {sp.biomass_tco2_ha_yr_estimate} t CO₂/ha/an (non certifié)</div>
+                    <div className="text-[10px] font-mono text-slate-500">Internal biomass estimate: {sp.biomass_tco2_ha_yr_estimate} t CO₂/ha/yr (not certified)</div>
                   </div>
                 </div>
               ))}
@@ -403,7 +411,7 @@ export default function ReforestationPlanScreen() {
 
             <div className="grid lg:grid-cols-2 gap-6">
               <div className="glass-card rounded-2xl p-6 border border-white/10 space-y-4">
-                <h3 className="text-lg font-semibold text-white">Répartition par usage (surface boisée indicative)</h3>
+                <h3 className="text-lg font-semibold text-white">Allocation by Use (Indicative Wooded Area)</h3>
                 {(multiPlan.use_mix || []).map(item => (
                   <div key={item.use} className="space-y-1">
                     <div className="flex justify-between text-xs">
@@ -420,7 +428,7 @@ export default function ReforestationPlanScreen() {
               </div>
 
               <div className="glass-card rounded-2xl p-6 border border-white/10 space-y-3">
-                <h3 className="text-lg font-semibold text-white">Zones de plantation</h3>
+                <h3 className="text-lg font-semibold text-white">Planting Zones</h3>
                 {(multiPlan.zones || []).map(z => (
                   <div key={z.zone} className="text-xs space-y-1 p-3 rounded-xl bg-black/30 border border-white/5">
                     <div className="text-emerald-300 font-medium">{z.zone}</div>
@@ -432,7 +440,7 @@ export default function ReforestationPlanScreen() {
             </div>
 
             <div className="glass-card rounded-2xl p-6 border border-white/10">
-              <h3 className="text-lg font-semibold text-white mb-3">Calendrier de mise en place (0 à 38 mois et au-delà)</h3>
+              <h3 className="text-lg font-semibold text-white mb-3">Implementation Schedule (0 to 38+ Months)</h3>
               <div className="grid md:grid-cols-4 gap-3">
                 {(multiPlan.schedule_months || []).map(s => (
                   <div key={s.window} className="p-4 rounded-xl bg-black/30 border border-white/5">
@@ -447,18 +455,18 @@ export default function ReforestationPlanScreen() {
           </section>
         )}
 
-        {/* Agro-tourisme et contrôle GPS */}
+        {/* Agro-tourism and GPS check */}
         <div className="grid lg:grid-cols-2 gap-6">
           {tourism && (
             <section className="glass-card rounded-2xl p-6 border border-white/10 space-y-3">
-              <h3 className="text-lg font-semibold text-white">Sorties agro-touristiques proches</h3>
+              <h3 className="text-lg font-semibold text-white">Nearby Agro-Tourism Highlights</h3>
               <div className="space-y-2">
                 {(tourism.points || []).map(p => (
                   <div key={p.name} className="flex items-start justify-between gap-3 text-xs p-3 rounded-xl bg-black/30 border border-white/5">
                     <div>
                       <div className="text-slate-100 font-medium">{p.name} <span className="text-slate-500">• {p.type}</span></div>
                       <div className="text-slate-400">{p.interest}</div>
-                      <div className="text-[10px] font-mono text-slate-500">Saison conseillée : {p.season}</div>
+                      <div className="text-[10px] font-mono text-slate-500">Recommended season: {p.season}</div>
                     </div>
                     {p.distance_km_from_parcel != null && (
                       <span className="shrink-0 font-mono text-emerald-300">{p.distance_km_from_parcel} km</span>
@@ -472,12 +480,12 @@ export default function ReforestationPlanScreen() {
 
           {gps && (
             <section className="glass-card rounded-2xl p-6 border border-white/10 space-y-3">
-              <h3 className="text-lg font-semibold text-white">Contrôle GPS de la parcelle</h3>
+              <h3 className="text-lg font-semibold text-white">Parcel GPS Check</h3>
               <div className="flex items-center gap-2 text-xs">
                 <span className={`px-2.5 py-1 rounded-full font-mono ${gps.status === 'ok' ? 'bg-emerald-500/15 text-emerald-300' : gps.status === 'out_of_box' ? 'bg-red-500/15 text-red-300' : 'bg-amber-500/15 text-amber-300'}`}>
                   {gps.status}
                 </span>
-                <span className="text-slate-400">Plage attendue : {gps.valid_range?.lat_min} à {gps.valid_range?.lat_max}° lat, {gps.valid_range?.lng_min} à {gps.valid_range?.lng_max}° lng</span>
+                <span className="text-slate-400">Expected range: {gps.valid_range?.lat_min} to {gps.valid_range?.lat_max}° lat, {gps.valid_range?.lng_min} to {gps.valid_range?.lng_max}° lng</span>
               </div>
               {gps.issues?.length > 0 && (
                 <ul className="text-xs text-amber-200/90 space-y-1 list-disc list-inside">
@@ -485,7 +493,7 @@ export default function ReforestationPlanScreen() {
                 </ul>
               )}
               <div>
-                <div className="text-[11px] font-mono text-slate-400 uppercase mb-1">Recommandations de relevé</div>
+                <div className="text-[11px] font-mono text-slate-400 uppercase mb-1">Field Reading Recommendations</div>
                 <ul className="text-xs text-slate-300 space-y-1 list-disc list-inside">
                   {(gps.suggestions || []).map(s => <li key={s}>{s}</li>)}
                 </ul>
