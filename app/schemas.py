@@ -35,7 +35,7 @@ class UserProfile(BaseModel):
 
 # --- Parcels ---
 class ParcelCreate(BaseModel):
-    name: Optional[str] = "Ma Parcelle"
+    name: Optional[str] = "My Parcel"
     latitude: float
     longitude: float
     country: Optional[str] = None
@@ -44,6 +44,27 @@ class ParcelCreate(BaseModel):
     slope_pct: Optional[float] = 2.0
     canton: Optional[str] = None
     region_natural: Optional[str] = None
+    boundary_geojson: Optional[Dict[str, Any]] = None
+    geometry_source: Optional[str] = "user_drawn"
+
+class ParcelGeometryUpdate(BaseModel):
+    geometry: Dict[str, Any]
+    source: str = Field(default="user_drawn", pattern="^(user_drawn|imported_geojson)$")
+
+class ParcelGeometryOut(BaseModel):
+    parcel_id: str
+    has_geometry: bool
+    geometry: Optional[Dict[str, Any]] = None
+    geometry_source: str = "centroid_only"
+    area_ha: Optional[float] = None
+    perimeter_m: Optional[float] = None
+    centroid: Dict[str, float]
+    bbox: Optional[List[float]] = None
+    vertex_count: int = 0
+    geometry_hash: Optional[str] = None
+    calculation_method: str
+    limitations: List[str] = Field(default_factory=list)
+    provenance: Optional[Dict[str, Any]] = None
 
 class ParcelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -58,6 +79,10 @@ class ParcelOut(BaseModel):
     area_ha: Optional[float] = 1.0
     elevation_m: Optional[float] = 250.0
     slope_pct: Optional[float] = 2.0
+    boundary_geojson: Optional[Dict[str, Any]] = None
+    perimeter_m: Optional[float] = None
+    geometry_source: Optional[str] = None
+    has_geometry: bool = False
     created_at: Optional[datetime] = None
     soil_type: Optional[str] = None
     score: Optional[float] = None

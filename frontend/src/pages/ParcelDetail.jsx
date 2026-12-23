@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polygon, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import {
   Sprout, Droplets, Thermometer, ShieldAlert, Award,
   ChevronDown, ChevronUp, Camera, RefreshCw, Calendar,
   ArrowLeft, FileText, CheckCircle2, AlertTriangle, Layers,
-  TrendingUp, DollarSign, ShieldCheck, Scale, AlertCircle, CloudSun
+  TrendingUp, DollarSign, ShieldCheck, Scale, AlertCircle, CloudSun, Pencil, X
 } from 'lucide-react';
 
 import { cachedGet, apiClient, downloadAuthenticatedFile } from '../api/client';
@@ -14,6 +14,7 @@ import ChatWidget from '../components/ChatWidget';
 import LeafDiagnoseModal from '../components/LeafDiagnoseModal';
 import AuthenticatedImage from '../components/AuthenticatedImage';
 import ProvenanceBadge from '../components/ProvenanceBadge';
+import ParcelMapDrawer, { geoJsonToLeafletPolygons } from '../components/ParcelMapDrawer';
 import { 
   getNasaGibsTileUrl, 
   NASA_GIBS_ATTRIBUTION,
@@ -31,10 +32,28 @@ const customIcon = new L.Icon({
   shadowSize: [41, 41]
 });
 
+function FitGeometryBounds({ polygons }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!polygons || polygons.length === 0) return;
+    const bounds = L.latLngBounds(polygons.flat(2));
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [18, 18], maxZoom: 17 });
+    }
+  }, [polygons, map]);
+  return null;
+}
+
 export default function ParcelDetail() {
   const { id } = useParams();
 
   const [parcel, setParcel] = useState(null);
+  const [geometryInfo, setGeometryInfo] = useState(null);
+  const [showBoundaryModal, setShowBoundaryModal] = useState(false);
+  const [draftBoundary, setDraftBoundary] = useState(null);
+  const [draftSource, setDraftSource] = useState('user_drawn');
+  const [savingBoundary, setSavingBoundary] = useState(false);
+  const [boundaryError, setBoundaryError] = useState(null);
   const [recommendations, setRecommendations] = useState(null);
   const [economics, setEconomics] = useState(null);
   const [soil, setSoil] = useState(null);
@@ -60,6 +79,14 @@ export default function ParcelDetail() {
       // 1. Parcel details (never substitute a fake fallback parcel)
       const pData = await cachedGet(`/parcels/${id}`);
       setParcel(pData);
+
+      // 1b. Persisted GeoJSON parcel boundary (Mission 1.1-A)
+      try {
+        const gRes = await apiClient.get(`/parcels/${id}/geometry`);
+        setGeometryInfo(gRes.data);
+      } catch {
+        setGeometryInfo(null);
+      }
 
       // 2. Recommendations
       const recData = await cachedGet(`/parcels/${id}/recommendation`);
@@ -175,8 +202,50 @@ export default function ParcelDetail() {
     );
   }
 
-  const lat = parcel?.latitude || -12.2794;
-  const lng = parcel?.longitude || 49.2914;
+  const openBoundaryEditor = () => {
+    setDraftBoundary(geometryInfo?.has_geometry ? geometryInfo.geometry : null);
+    setDraftSource(geometryInfo?.geometry_source === 'imported_geojson' ? 'imported_geojson' : 'user_drawn');
+    setBoundaryError(null);
+    setShowBoundaryModal(true);
+  };
+
+  const handleSaveBoundary = async () => {
+    if (!draftBoundary) {
+      setBoundaryError('Draw a polygon with at least 3 vertices or import a GeoJSON file before saving.');
+      return;
+    }
+    setSavingBoundary(true);
+    setBoundaryError(null);
+    try {
+      const res = await apiClient.put(`/parcels/${id}/geometry`, {
+        geometry: draftBoundary,
+        source: draftSource || 'user_drawn'
+      });
+      setGeometryInfo(res.data);
+      setParcel((prev) => prev ? {
+        ...prev,
+        area_ha: res.data.area_ha ?? prev.area_ha,
+        perimeter_m: res.data.perimeter_m ?? prev.perimeter_m,
+        latitude: res.data.centroid?.latitude ?? prev.latitude,
+        longitude: res.data.centroid?.longitude ?? prev.longitude,
+        boundary_geojson: res.data.geometry,
+        geometry_source: res.data.geometry_source,
+        has_geometry: true
+      } : prev);
+      setShowBoundaryModal(false);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setBoundaryError(detail || 'Unable to save parcel boundary. Please check polygon validity.');
+    } finally {
+      setSavingBoundary(false);
+    }
+  };
+
+  const lat = parcel?.latitude ?? -12.2794;
+  const lng = parcel?.longitude ?? 49.2914;
+  const savedPolygons = geometryInfo?.has_geometry && geometryInfo?.geometry
+    ? geoJsonToLeafletPolygons(geometryInfo.geometry)
+    : [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -197,7 +266,8 @@ export default function ParcelDetail() {
             {parcel?.name || 'Parcel Agronomic Diagnostic'}
           </h1>
           <p className="text-xs text-gray-500 font-mono">
-            GPS: [{lat.toFixed(4)}, {lng.toFixed(4)}] • Area: {parcel?.area_ha || 2.5} ha
+            GPS: [{lat.toFixed(4)}, {lng.toFixed(4)}] • Area: {parcel?.area_ha ?? '—'} ha
+            {geometryInfo?.perimeter_m ? ` • Perimeter: ${Number(geometryInfo.perimeter_m).toFixed(1)} m` : ''}
           </p>
         </div>
 
@@ -521,13 +591,23 @@ export default function ParcelDetail() {
         {/* RIGHT COLUMN (1 Col): Map, Historical Events, Disease Risks */}
         <div className="space-y-6">
 
-          {/* Mini Leaflet Map with pin */}
-          <div className="bg-white rounded-3xl p-4 border border-gray-200 shadow-sm overflow-hidden h-[280px] flex flex-col">
-            <span className="text-xs font-bold text-forest mb-2 block">Satellite Location</span>
-            <div className="flex-1 rounded-2xl overflow-hidden shadow-inner">
+          {/* Mini Leaflet Map with persisted GeoJSON boundary */}
+          <div className="bg-white rounded-3xl p-4 border border-gray-200 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-forest">Satellite Location & Boundary</span>
+              <button
+                type="button"
+                onClick={openBoundaryEditor}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{geometryInfo?.has_geometry ? 'Edit Boundary' : 'Draw Boundary'}</span>
+              </button>
+            </div>
+            <div className="h-[230px] rounded-2xl overflow-hidden shadow-inner">
               <MapContainer
                 center={[lat, lng]}
-                zoom={10}
+                zoom={savedPolygons.length > 0 ? 15 : 11}
                 scrollWheelZoom={false}
                 style={{ height: '100%', width: '100%' }}
               >
@@ -536,10 +616,44 @@ export default function ParcelDetail() {
                   url={ESRI_WORLD_IMAGERY_URL}
                   maxZoom={19}
                 />
+                {savedPolygons.length > 0 && <FitGeometryBounds polygons={savedPolygons} />}
+                {savedPolygons.map((rings, idx) => (
+                  <Polygon
+                    key={idx}
+                    positions={rings}
+                    pathOptions={{
+                      color: '#10b981',
+                      weight: 3,
+                      fillColor: '#10b981',
+                      fillOpacity: 0.25
+                    }}
+                  />
+                ))}
                 <Marker position={[lat, lng]} icon={customIcon}>
                   <Popup>{parcel?.name}</Popup>
                 </Marker>
               </MapContainer>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-gray-100">
+              {geometryInfo?.has_geometry ? (
+                <div className="text-gray-700 font-mono">
+                  <span className="font-semibold text-emerald-800">Boundary saved</span>
+                  {' • '}
+                  {Number(geometryInfo.area_ha).toFixed(2)} ha
+                  {geometryInfo.perimeter_m != null ? ` • ${Number(geometryInfo.perimeter_m).toFixed(1)} m` : ''}
+                  {' • '}
+                  {geometryInfo.vertex_count} pts
+                </div>
+              ) : (
+                <div className="text-amber-700 font-medium">
+                  Centroid only — no boundary saved yet.
+                </div>
+              )}
+              <ProvenanceBadge
+                provenance={geometryInfo?.provenance}
+                status={geometryInfo?.has_geometry ? 'REAL' : 'UNAVAILABLE'}
+                theme="light"
+              />
             </div>
           </div>
 
@@ -735,6 +849,72 @@ export default function ParcelDetail() {
           parcelId={id}
           onClose={() => setShowDiagnoseModal(false)}
         />
+      )}
+
+      {/* Modal Edit Parcel Boundary (Mission 1.1-A) */}
+      {showBoundaryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
+          <div className="relative w-full max-w-2xl rounded-3xl bg-[#071610] text-slate-100 p-6 sm:p-7 space-y-4 border border-white/20 my-8 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-white">Parcel Boundary Geometry</h2>
+                <p className="text-xs text-slate-400">
+                  Draw your parcel boundary or import a GeoJSON Polygon/MultiPolygon. Changes persist to the server with WGS84 geodesic area and perimeter.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBoundaryModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+                aria-label="Close boundary editor"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {boundaryError && (
+              <div className="p-3 rounded-xl bg-red-950/60 border border-red-700/50 text-red-200 text-xs font-mono">
+                {boundaryError}
+              </div>
+            )}
+
+            <ParcelMapDrawer
+              latitude={lat}
+              longitude={lng}
+              areaHa={parcel?.area_ha}
+              country={parcel?.country}
+              initialGeometry={geometryInfo?.has_geometry ? geometryInfo.geometry : null}
+              hideLocationControls={true}
+              onChange={(updates) => {
+                if (Object.prototype.hasOwnProperty.call(updates, 'boundary_geojson')) {
+                  setDraftBoundary(updates.boundary_geojson);
+                  if (updates.geometry_source) {
+                    setDraftSource(updates.geometry_source);
+                  }
+                  setBoundaryError(null);
+                }
+              }}
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowBoundaryModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-mono text-slate-300 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveBoundary}
+                disabled={savingBoundary}
+                className="px-5 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-black font-semibold text-xs font-mono transition-colors"
+              >
+                {savingBoundary ? 'Validating & Saving...' : 'Save Boundary'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

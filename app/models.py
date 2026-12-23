@@ -49,6 +49,11 @@ class Parcel(Base):
     area_ha = Column(Numeric(10, 2), nullable=True, default=1.0)
     elevation_m = Column(Float, nullable=True, default=250.0) # Altitude en mètres
     slope_pct = Column(Float, nullable=True, default=2.0) # Pente du terrain en %
+    # Mission 1.1-A: Persistent RFC 7946 GeoJSON boundary (EPSG:4326) and geodesic metrics
+    boundary_geojson = Column(JSON, nullable=True)
+    perimeter_m = Column(Float, nullable=True)
+    geometry_source = Column(String(50), nullable=True) # 'user_drawn' | 'imported_geojson' | None
+    geometry_hash = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=_utcnow_naive)
 
     user = relationship("User", back_populates="parcels")

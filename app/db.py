@@ -24,7 +24,17 @@ Base = declarative_base()
 
 # Colonnes historiquement ajoutées hors Alembic (contrôle explicite en lecture seule)
 _REQUIRED_COLUMNS: Dict[str, List[str]] = {
-    "parcels": ["user_id", "region_natural", "canton", "elevation_m", "slope_pct"],
+    "parcels": [
+        "user_id",
+        "region_natural",
+        "canton",
+        "elevation_m",
+        "slope_pct",
+        "boundary_geojson",
+        "perimeter_m",
+        "geometry_source",
+        "geometry_hash",
+    ],
     "parcel_photos": ["photo_type", "caption", "latitude", "longitude"],
     "plants": ["yield_t_ha", "price_eur_t", "input_cost_eur_ha"],
     "regions": ["country"],

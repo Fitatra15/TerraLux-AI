@@ -23,7 +23,8 @@ from app.models import (
 )
 from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
-    ParcelCreate, ParcelOut, ParcelPhotoOut, ParcelPhotoItemOut,
+    ParcelCreate, ParcelOut, ParcelGeometryUpdate, ParcelGeometryOut,
+    ParcelPhotoOut, ParcelPhotoItemOut,
     RecommendationResponse, CropRecommendationItem,
     EventOut, SoilProfileResponse, SoilPropertyItem,
     DiseaseRiskOut, DiagnosisResponse, ChatRequest, ChatResponse,
@@ -37,6 +38,11 @@ from app.auth import (
     require_parcel_owner, require_chat_session_owner
 )
 from app.geo_detector import detect_country_and_region
+from app.geometry import (
+    GeometryValidationError,
+    inspect_stored_geometry,
+    validate_and_normalize_geojson,
+)
 from app.engine import get_recommendation
 from app.photo_utils import (
     safe_photo_path as _safe_photo_path,
@@ -185,8 +191,23 @@ def create_parcel(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    lat = float(parcel_in.latitude)
-    lon = float(parcel_in.longitude)
+    validated_geom = None
+    if parcel_in.boundary_geojson is not None:
+        try:
+            validated_geom = validate_and_normalize_geojson(
+                parcel_in.boundary_geojson,
+                source=parcel_in.geometry_source or "user_drawn",
+            )
+        except GeometryValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            )
+        lat = validated_geom.centroid_lat
+        lon = validated_geom.centroid_lon
+    else:
+        lat = float(parcel_in.latitude)
+        lon = float(parcel_in.longitude)
 
     # 1. STRICT DEDUCTION OF COUNTRY AND JURISDICTION FROM REAL GPS
     # Coordinates with Lat < 0 are strictly Madagascar (MDG - Diana)
@@ -247,9 +268,13 @@ def create_parcel(
         region=region,
         region_natural=region_natural,
         canton=canton,
-        area_ha=parcel_in.area_ha or 1.0,
+        area_ha=round(validated_geom.area_ha, 2) if validated_geom else (parcel_in.area_ha or 1.0),
         elevation_m=parcel_in.elevation_m or (480.0 if region_natural == "Oesling" else (280.0 if country == "LUX" else 65.0)),
-        slope_pct=parcel_in.slope_pct or (5.0 if region_natural == "Oesling" else 2.0)
+        slope_pct=parcel_in.slope_pct or (5.0 if region_natural == "Oesling" else 2.0),
+        boundary_geojson=validated_geom.geojson if validated_geom else None,
+        perimeter_m=validated_geom.perimeter_m if validated_geom else None,
+        geometry_source=validated_geom.source if validated_geom else None,
+        geometry_hash=validated_geom.geometry_hash if validated_geom else None,
     )
     db.add(new_parcel)
     db.commit()
@@ -342,6 +367,10 @@ def _enrich_parcel_out(parcel: Parcel, db: Session) -> ParcelOut:
         area_ha=float(parcel.area_ha) if parcel.area_ha else 1.0,
         elevation_m=float(getattr(parcel, "elevation_m", 250.0) or 250.0),
         slope_pct=float(getattr(parcel, "slope_pct", 2.0) or 2.0),
+        boundary_geojson=getattr(parcel, "boundary_geojson", None),
+        perimeter_m=float(parcel.perimeter_m) if getattr(parcel, "perimeter_m", None) is not None else None,
+        geometry_source=getattr(parcel, "geometry_source", None),
+        has_geometry=bool(getattr(parcel, "boundary_geojson", None)),
         created_at=parcel.created_at,
         soil_type=soil_type,
         score=round(float(score), 1) if score is not None else 80.0,
@@ -369,6 +398,63 @@ def get_parcel(
 ):
     parcel = require_parcel_owner(id, current_user, db)
     return _enrich_parcel_out(parcel, db)
+
+@router.put("/parcels/{id}/geometry", response_model=ParcelGeometryOut, tags=["Parcels"])
+def update_parcel_geometry(
+    id: str,
+    payload: ParcelGeometryUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Validate and persist an RFC 7946 GeoJSON Polygon/MultiPolygon for an owned parcel."""
+    parcel = require_parcel_owner(id, current_user, db)
+    try:
+        validated = validate_and_normalize_geojson(payload.geometry, source=payload.source)
+    except GeometryValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    parcel.boundary_geojson = validated.geojson
+    parcel.area_ha = round(validated.area_ha, 2)
+    parcel.perimeter_m = validated.perimeter_m
+    parcel.latitude = validated.centroid_lat
+    parcel.longitude = validated.centroid_lon
+    parcel.geometry_source = validated.source
+    parcel.geometry_hash = validated.geometry_hash
+    db.commit()
+    db.refresh(parcel)
+
+    info = inspect_stored_geometry(
+        boundary_geojson=parcel.boundary_geojson,
+        geometry_source=parcel.geometry_source,
+        fallback_lat=float(parcel.latitude),
+        fallback_lon=float(parcel.longitude),
+        fallback_area_ha=validated.area_ha,
+        stored_perimeter_m=parcel.perimeter_m,
+        stored_hash=parcel.geometry_hash,
+    )
+    return ParcelGeometryOut(parcel_id=str(parcel.id), **info)
+
+@router.get("/parcels/{id}/geometry", response_model=ParcelGeometryOut, tags=["Parcels"])
+def get_parcel_geometry(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Return the persisted GeoJSON boundary and geodesic metrics for an owned parcel."""
+    parcel = require_parcel_owner(id, current_user, db)
+    info = inspect_stored_geometry(
+        boundary_geojson=getattr(parcel, "boundary_geojson", None),
+        geometry_source=getattr(parcel, "geometry_source", None),
+        fallback_lat=float(parcel.latitude),
+        fallback_lon=float(parcel.longitude),
+        fallback_area_ha=float(parcel.area_ha) if parcel.area_ha is not None else None,
+        stored_perimeter_m=float(parcel.perimeter_m) if getattr(parcel, "perimeter_m", None) is not None else None,
+        stored_hash=getattr(parcel, "geometry_hash", None),
+    )
+    return ParcelGeometryOut(parcel_id=str(parcel.id), **info)
 
 @router.post("/parcels/{id}/photo", response_model=ParcelPhotoOut, tags=["Parcels"])
 async def upload_parcel_photo(

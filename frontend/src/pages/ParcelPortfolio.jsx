@@ -37,7 +37,9 @@ export default function ParcelPortfolio() {
     latitude: -12.2794,
     longitude: 49.2914,
     area_ha: 3.5,
-    country: 'MDG'
+    country: 'MDG',
+    boundary_geojson: null,
+    geometry_source: null
   });
   const [creating, setCreating] = useState(false);
 
@@ -67,14 +69,35 @@ export default function ParcelPortfolio() {
     e.preventDefault();
     try {
       setCreating(true);
-      const res = await apiClient.post('/parcels', newParcel);
+      const payload = {
+        name: newParcel.name,
+        latitude: newParcel.latitude,
+        longitude: newParcel.longitude,
+        area_ha: newParcel.area_ha,
+        country: newParcel.country,
+      };
+      if (newParcel.boundary_geojson) {
+        payload.boundary_geojson = newParcel.boundary_geojson;
+        payload.geometry_source = newParcel.geometry_source || 'user_drawn';
+      }
+      const res = await apiClient.post('/parcels', payload);
       setShowAddModal(false);
+      setNewParcel({
+        name: '',
+        latitude: -12.2794,
+        longitude: 49.2914,
+        area_ha: 3.5,
+        country: 'MDG',
+        boundary_geojson: null,
+        geometry_source: null
+      });
       fetchParcels();
       if (res.data?.id) {
-        navigate(`/passport/${res.data.id}`);
+        navigate(`/parcel/${res.data.id}`);
       }
     } catch (err) {
-      alert("Error creating parcel. Please check coordinates.");
+      const detail = err?.response?.data?.detail;
+      alert(detail || 'Error creating parcel. Please check coordinates and boundary polygon.');
     } finally {
       setCreating(false);
     }

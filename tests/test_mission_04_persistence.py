@@ -89,7 +89,7 @@ def test_alembic_stamp_and_idempotent_upgrade_on_temp_copy_of_terralux_db(tmp_pa
         assert conn.execute("SELECT COUNT(*) FROM parcels").fetchone()[0] == 275
         assert conn.execute("SELECT COUNT(*) FROM parcels WHERE user_id IS NULL").fetchone()[0] == 275
         rev = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert rev == "0002_parcel_photo_metadata"
+        assert rev == "0004_parcel_geometry_geojson"
     finally:
         conn.close()
 
