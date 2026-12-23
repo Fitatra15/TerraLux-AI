@@ -120,6 +120,14 @@ class Settings(BaseSettings):
     WEIGHT_FUSION_CLIMATE: float = 0.25
     WEIGHT_FUSION_SOIL: float = 0.15
 
+    # Mission 0.5 — Leaf vision model & real image-quality thresholds
+    LEAF_MODEL_PATH: Optional[str] = None
+    LEAF_MODEL_MANIFEST_PATH: Optional[str] = None
+    LEAF_MODEL_MIN_CONFIDENCE: float = 0.45
+    LEAF_MODEL_CONFIRMED_CONFIDENCE: float = 0.70
+    LEAF_MIN_BLUR_SCORE: float = 40.0
+    LEAF_MIN_DIMENSION_PX: int = 128
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins_field(cls, v):

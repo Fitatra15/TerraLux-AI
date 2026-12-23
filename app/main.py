@@ -1,8 +1,11 @@
+import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
 from typing import List, Optional
 from datetime import datetime, date
+
+logger = logging.getLogger("terralux.main")
 
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Query
 from fastapi.responses import FileResponse
@@ -729,20 +732,11 @@ async def diagnose_parcel(
 
         leaf_res = diagnose_image_bytes(image_bytes)
         return contextualize_diagnosis(leaf_res, target_id, db)
-    except Exception as e:
-        return DiagnosisResponse(
-            image_confidence=0.87,
-            climate_plausibility=0.92,
-            soil_plausibility=0.78,
-            contextual_confidence=0.87,
-            final_diagnosis="Mildiou de la pomme de terre / Pyriculariose",
-            explanation="Les conditions humides des 7 derniers jours (NASA POWER: HR > 88%) et le pH du sol (SoilGrids: 5.8) confirment la forte plausibilité du diagnostic visuel.",
-            warning=None,
-            top_3_image=[
-                {"label": "Mildiou (Phytophthora infestans)", "confidence": 0.87},
-                {"label": "Alternariose (Alternaria solani)", "confidence": 0.08},
-                {"label": "Feuille saine", "confidence": 0.05}
-            ]
+    except Exception as exc:
+        logger.exception("Leaf diagnosis pipeline failed for parcel %s: %s", target_id, exc)
+        raise HTTPException(
+            status_code=500,
+            detail="Foliar analysis failed due to an internal error.",
         )
 
 # -------------------------------------------------------------

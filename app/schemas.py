@@ -172,16 +172,23 @@ class DiseaseRiskOut(BaseModel):
     source: Optional[str] = None
     observed: Optional[Dict[str, Any]] = None
 
-# --- Diagnosis (Leaf & Multimodal Context Fusion) ---
+# --- Diagnosis (Leaf Vision & Multimodal Context Fusion — Mission 0.5) ---
 class DiagnosisResponse(BaseModel):
-    image_confidence: float
-    climate_plausibility: float
-    soil_plausibility: float
-    contextual_confidence: float
+    status: str = "model_unavailable"
+    image_confidence: Optional[float] = None
+    climate_plausibility: Optional[float] = None
+    soil_plausibility: Optional[float] = None
+    contextual_confidence: Optional[float] = None
     final_diagnosis: str
     explanation: str
     warning: Optional[str] = None
-    top_3_image: Optional[List[Dict[str, Any]]] = None
+    top_3_image: List[Dict[str, Any]] = []
+    model_info: Optional[Dict[str, Any]] = None
+    image_quality: Optional[Dict[str, Any]] = None
+    symptom_indicators: Optional[Dict[str, Any]] = None
+    data_sources_used: List[str] = []
+    limitations: List[str] = []
+    next_steps: List[str] = []
 
 # --- Chat ---
 class ChatRequest(BaseModel):

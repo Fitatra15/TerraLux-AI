@@ -980,12 +980,19 @@ def synthesize_tool_response(name: str, res: Dict[str, Any], user_message: str) 
         )
 
     elif name == "diagnose_leaf_image":
+        conf = res.get("contextual_confidence")
+        if conf is None:
+            return (
+                "No automated leaf-disease diagnosis is currently available because no leaf photograph "
+                "was uploaded and no validated plant-disease vision model is deployed yet. "
+                "Please upload a sharp daylight leaf photo in the Upload Leaf Photo dialog for image quality screening, "
+                "check the rule-based weather disease watch (NASA POWER), and consult an ASTA (Luxembourg) or "
+                "DRAE (Madagascar) technician for field confirmation."
+            )
         return (
-            f"Please upload a clear leaf photo in the 'Diagnose' module. "
-            f"Note: automated image diagnosis is still pending real vision model integration; "
-            f"based on NASA POWER climate and SoilGrids context only, the top indicative watch risk is "
-            f"'{res.get('final_diagnosis', 'Fungal leaf stress')}' (contextual estimate: "
-            f"{int(res.get('contextual_confidence', 0.0) * 100)}%). Sources: NASA POWER & ISRIC SoilGrids."
+            f"Based on the deployed vision model and available parcel context (NASA POWER & ISRIC SoilGrids), "
+            f"the leading hypothesis is '{res.get('final_diagnosis')}' "
+            f"(contextual confidence: {int(conf * 100)}%). Always confirm with an agronomic advisor before treatment."
         )
 
     elif name == "get_past_events":
