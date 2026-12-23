@@ -39,16 +39,17 @@ Implemented in `app/leaf_diagnosis.py`, `app/context_fusion.py`, `app/main.py`, 
 
 No unverified labels or synthetic images may be used to train or claim a validated model.
 
-Recommended public datasets evaluated (verified licenses, December 2026):
+Recommended public datasets evaluated (verified against primary repositories, December 2026):
 
-| Dataset | Verified License | Commercial Use | Image Domain & Priority Coverage |
+| Dataset | Verified License | Commercial Use | Image Domain & Actual Verified Coverage |
 |---|---|---|---|
-| **PlantDoc** (`pratikkayal/PlantDoc-Dataset`) | **CC BY 4.0** | Allowed with attribution | ~2,598 **real-world field images**, 13 species / 27 classes incl. **Potato Early/Late Blight, Rice Leaf/Neck Blast, Tomato Late/Early Blight/Septoria, Corn Rust/Blight** |
-| **Rice Leaf Disease (Mendeley Data)** | Typically **CC BY 4.0** *(verify exact repository card)* | Allowed with attribution | Rice blast and related foliar rice diseases |
-| **PlantVillage** (official GitHub/original release) | **CC BY-NC-SA 4.0** | **Non-commercial only** *(beware mislabeled Kaggle mirrors)* | Controlled laboratory images; baseline pre-training/benchmark only, strong domain gap vs. real field photos |
+| **PlantDoc** (`pratikkayal/PlantDoc-Dataset`) | **CC BY 4.0** *(confirmed via GitHub API & `LICENSE.txt`)* | Allowed with attribution | Real-world field images (~955 MB repo). **Actual GitHub folder audit: 28 `train/` classes, 27 `test/` classes** incl. **Potato Early/Late Blight, Corn Gray Leaf Spot/Blight/Rust, Tomato Early/Late Blight/Septoria/Mosaic/Yellow Virus**. **Does NOT contain rice, cassava, or wheat.** |
+| **Rice Leaf Disease — Multi-Class (Mendeley Data)** (`10.17632/n8jpkpfz5p.1`) | **CC BY 4.0** *(verify dataset card before download)* | Allowed with attribution | Listed as 6,758 images across 9 diseases (incl. Leaf Blast, Neck Blast, Brown Spot, Bacterial Leaf Blight) + Healthy |
+| **Rice Leaf Disease — Field Mobile (Mendeley Data)** (`10.17632/z4hx2v3ywc.2`) | **CC BY 4.0** *(verify dataset card before download)* | Allowed with attribution | Field-captured mobile camera photos (Rice Blast, Brown Spot) |
+| **PlantVillage** (official release) | **CC BY-NC-SA 4.0** | **Non-commercial only** *(beware mislabeled Kaggle mirrors)* | Controlled laboratory images; baseline benchmarking only, strong domain gap vs. real field photos |
 | **Cassava Leaf Disease (Kaggle / Makerere AI Lab & NaCRRI)** | **Kaggle Competition Rules** | **Non-commercial / research only** *(verify host permission)* | Real-world field images for CMD / cassava diseases |
 
-**Recommended Mission 0.5 training choice**: Start commercial-safe with **PlantDoc (CC BY 4.0)** + verified **CC BY 4.0** Mendeley rice/field datasets; reserve PlantVillage (**CC BY-NC-SA 4.0**) and Kaggle Cassava (**competition rules**) strictly for non-commercial academic benchmarking unless written commercial permission is obtained. Add agronomist-verified field photos (ASTA / DRAE) before claiming production accuracy in Luxembourg or Madagascar.
+**Recommended Mission 0.5 training choice**: Combine **PlantDoc (CC BY 4.0)** for potato/tomato/corn field classes with a verified **CC BY 4.0** Mendeley rice dataset (e.g., `10.17632/n8jpkpfz5p.1` or `10.17632/z4hx2v3ywc.2`) for Madagascar rice blast. Reserve PlantVillage (**CC BY-NC-SA 4.0**) and Kaggle Cassava (**competition rules**) strictly for non-commercial benchmarking unless written commercial permission is granted. Add agronomist-verified Luxembourg/Madagascar photos (ASTA / DRAE) for wheat/cassava production claims.
 
 Required training & evaluation protocol before setting `LEAF_MODEL_PATH`:
 1. Deduplicate near-identical images to prevent train/validation/test leakage.

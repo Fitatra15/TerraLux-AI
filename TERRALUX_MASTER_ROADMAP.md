@@ -87,18 +87,19 @@
 - **Risks & Limits:** Domain gap between lab images (PlantVillage) and real field photos; Render 512 MB RAM budget requires compact quantized/small CNN (`MobileNetV3-Small`).
 
 ### 0.6 Data Provenance & Traceability
-- **Status:** `IN PROGRESS` *(audit complete, specification written, reusable `app/provenance.py` foundation implemented; API envelope roll-out & `/api/system/provenance` endpoint pending)*
+- **Status:** `IN PROGRESS` *(audit, spec, unified `app/provenance.py`, authenticated `GET /api/system/provenance`, and backward-compatible `provenance` metadata on `GET /api/weather/current` implemented; remaining API routes & UI badges pending)*
 - **Goal:** Establish a single cross-cutting provenance and traceability contract across every data source, estimate, AI output, and simulation.
 - **Sub-missions:**
   - Audit existing `source`, `data_mode`, `engine_version`, `data_sources`, `model_info` fields — `COMPLETED`.
   - Unified `DataStatus` (`REAL`/`ESTIMATED`/`SIMULATED`/`UNAVAILABLE`) + `ProvenanceRecord` + `build_module_provenance_catalog()` — `COMPLETED`.
-  - Attach `provenance` metadata consistently to core API responses and expose read-only catalog endpoint — `NOT STARTED`.
+  - Authenticated runtime endpoint `GET /api/system/provenance` + backward-compatible `provenance` block on `GET /api/weather/current` — `COMPLETED`.
+  - Attach `provenance` metadata across remaining routes (`/weather/reference`, `/parcels/{id}/diseases`, `/reforestation/plan`, `/passport/{id}`, `/rupture/simulate`) — `NOT STARTED`.
   - Add UI provenance badges distinguishing real observations, estimates, simulations, and unavailable data — `NOT STARTED`.
 - **Dependencies:** 0.4, 0.5.
 - **Technologies:** Pydantic v2, FastAPI, React.
 - **Required Data:** Existing module metadata & upstream API headers.
 - **Acceptance Criteria:** Every domain maps cleanly to `DataStatus`; zero estimates/simulations labeled `REAL`; backward compatibility preserved.
-- **Tests:** `tests/test_provenance_foundation.py` (foundation passing); integration tests planned in next increment.
+- **Tests:** `tests/test_provenance_foundation.py`, `tests/test_provenance_api.py`.
 - **Risks & Limits:** Must avoid breaking existing API clients or duplicating existing DB columns.
 
 ---
@@ -112,7 +113,7 @@
 | **1.1 Earth Observation Intelligence** | `NOT STARTED` | Real parcel polygons, Sentinel-2 optical (NDVI/NDWI/EVI) & Sentinel-1 radar, cloud filtering, temporal change detection | 0.4, 0.6 | Copernicus/CDSE API, GeoTIFF/rasterio, PostGIS polygons |
 | **1.2 Agricultural Intelligence** | `NOT STARTED` | Contextual crop/rotation/amendment engine combining parcel geometry, soil, weather, observations, satellite indices, and history | 0.6, 1.1, 1.3 | Weighted agronomic models + explainable rules + field trials |
 | **1.3 Climate Intelligence** | `NOT STARTED` | Enhanced Open-Meteo & NASA POWER historical/seasonal anomaly tracking, frost/drought/cyclone alerts with clear horizon limits | 0.6 | Open-Meteo, NASA POWER, NOAA IBTrACS |
-| **1.4 Market Intelligence** | `NOT STARTED` | Verified regional commodity prices, input cost tracking, FX updates, volatility bands with source & timestamp | 0.6 | Official market feeds (Statec/ASTA, INSTAT/DRAE, FAO GIEWS) |
+| **1.4 Market Intelligence** | `NOT STARTED` | Verified regional commodity prices connected to existing online product-price API, input cost tracking, FX updates, volatility bands with source & timestamp | 0.6 | Existing online product-price API, official feeds (Statec/ASTA, INSTAT/DRAE, FAO GIEWS) |
 | **1.5 RAG & Research Intelligence** | `NOT STARTED` | Grounded retrieval over peer-reviewed agronomic docs, official guides, and verified web sources with citations (strict English output) | 0.6 | Vector/BM25 retrieval, citation checker, Tavily (optional) |
 | **1.6 Multi-Agent Intelligence** | `NOT STARTED` | Central orchestrator coordinating specialized Earth/Soil/Climate/Market/Vision/RAG agents sharing traceable `ProvenanceRecord` payloads | 0.5, 0.6, 1.1–1.5 | Structured tool-calling, `LLMAudit`, strict guardrails |
 | **1.7 Digital Twin** | `NOT STARTED` | Living parcel twin linking polygon, history, soil, climate, satellite timeseries, decisions, outcomes, and scenario comparison | 1.1–1.4, 0.6 | Time-series store, transparent scenario assumptions |

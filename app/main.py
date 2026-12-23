@@ -130,6 +130,16 @@ def llm_status(current_user: User = Depends(get_current_user)):
         "model_configured": settings.LLM_MODEL
     }
 
+
+@router.get("/system/provenance", tags=["System"])
+def system_provenance(current_user: User = Depends(get_current_user)):
+    """
+    Returns runtime-aware scientific provenance and data-status metadata for every
+    TerraLux module without exposing secrets, internal URLs, or user data.
+    """
+    from app.provenance import build_runtime_provenance_report
+    return build_runtime_provenance_report()
+
 # -------------------------------------------------------------
 # 2. Auth & User Profile
 # -------------------------------------------------------------
@@ -919,6 +929,8 @@ def weather_current(lat: float = Query(..., ge=-90, le=90), lng: float = Query(.
 
     data = get_current_and_forecast(lat, lng, days=7)
     data["soil_moisture"] = get_realtime_soil_moisture_sport_lis(lat, lng)
+    from app.provenance import build_weather_current_provenance
+    data["provenance"] = build_weather_current_provenance(data)
     return data
 
 

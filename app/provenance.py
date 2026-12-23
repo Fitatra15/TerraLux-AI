@@ -220,3 +220,212 @@ def build_module_provenance_catalog() -> Dict[str, Dict[str, Any]]:
         ),
     }
     return {k: v.model_dump() for k, v in catalog.items()}
+
+
+def _db_scheme(database_url: Optional[str]) -> str:
+    """Extracts database backend scheme only (never leaks host, user, or password)."""
+    if not database_url:
+        return "unknown"
+    raw = str(database_url).strip().lower()
+    if raw.startswith("sqlite"):
+        return "sqlite"
+    if raw.startswith("postgres"):
+        return "postgresql"
+    return "other"
+
+
+def build_weather_current_provenance(weather_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Builds an honest, runtime-accurate ProvenanceRecord for GET /api/weather/current.
+    Maps actual `data_mode` ('live' -> REAL, 'degraded'/missing -> UNAVAILABLE) and
+    never invents timestamps or coordinates.
+    """
+    raw_mode = weather_payload.get("data_mode")
+    status = map_legacy_data_mode(raw_mode)
+    fetched_at = weather_payload.get("fetched_at") or None
+    coords = weather_payload.get("coordinates") if isinstance(weather_payload.get("coordinates"), dict) else None
+    fc_days = weather_payload.get("forecast_days")
+    days_count = len(fc_days) if isinstance(fc_days, list) else 0
+    source = str(weather_payload.get("source") or "Open-Meteo Forecast API (source unreported)")
+
+    limitations = ["Forecast horizon capped at 16 days; degraded mode returns empty data when upstream is unreachable."]
+    uncertainty = (
+        "Numerical weather model error grows beyond day 7."
+        if status == DataStatus.REAL
+        else "Upstream weather data unavailable; no observation or forecast was synthesized."
+    )
+    return build_provenance(
+        source=source,
+        status=status,
+        acquired_at=fetched_at,
+        method="remote_weather_api_with_16d_cap",
+        resolution=f"Point coordinate, {days_count} daily step(s)" if days_count else "Point coordinate, daily (up to 16 days)",
+        geographic_coverage=(
+            f"lat={coords.get('latitude')}, lng={coords.get('longitude')}"
+            if coords and coords.get("latitude") is not None and coords.get("longitude") is not None
+            else None
+        ),
+        uncertainty=uncertainty,
+        limitations=limitations,
+        model_or_method_version="weather_service-v1",
+        reproducibility={"data_mode": raw_mode, "forecast_days_returned": days_count},
+    ).model_dump()
+
+
+def build_runtime_provenance_report() -> Dict[str, Any]:
+    """
+    Returns an honest, runtime-aware provenance report for GET /api/system/provenance.
+    Exposes zero secrets, credentials, internal URLs, or personal user data.
+    """
+    import os
+    from app.config import settings
+    from app.leaf_diagnosis import get_model_status
+
+    groq_configured = bool(settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY"))
+    openai_configured = bool(settings.OPENAI_API_KEY or os.getenv("OPENAI_API_KEY"))
+    ollama_configured = bool(settings.OLLAMA_URL or os.getenv("OLLAMA_URL") or os.getenv("OLLAMA_HOST"))
+    tavily_configured = bool(settings.TAVILY_API_KEY or os.getenv("TAVILY_API_KEY"))
+
+    llm_provider = (
+        "groq" if groq_configured
+        else ("openai" if openai_configured else ("ollama" if ollama_configured else "rule-engine-local"))
+    )
+    llm_external_configured = groq_configured or openai_configured or ollama_configured
+
+    cv_status = get_model_status()
+    cv_loaded = cv_status.get("status") == "loaded"
+
+    db_backend = _db_scheme(settings.DATABASE_URL)
+    storage_backend = settings.STORAGE_BACKEND
+
+    catalog = build_module_provenance_catalog()
+
+    # Override leaf CV model entry with genuine live deployment state
+    if cv_loaded:
+        catalog["leaf_vision_disease_model"] = build_provenance(
+            source=f"{cv_status.get('name')} ({cv_status.get('dataset_provenance') or 'provenance undocumented'})",
+            status=DataStatus.ESTIMATED,
+            method="onnx_cpu_image_classification",
+            resolution="Configured ONNX input tensor",
+            geographic_coverage="Restricted to manifest validated_classes",
+            uncertainty="Probabilistic model prediction; field verification required.",
+            limitations=["Not a certified phytosanitary diagnosis."],
+            model_or_method_version=str(cv_status.get("version") or "unknown"),
+            reproducibility={
+                "backend": cv_status.get("backend"),
+                "architecture": cv_status.get("architecture"),
+                "pipeline_version": cv_status.get("pipeline_version"),
+                "eval_metrics": cv_status.get("eval_metrics"),
+            },
+        ).model_dump()
+
+    module_runtime_meta: Dict[str, Dict[str, Any]] = {
+        "weather_current_forecast": {
+            "implemented": True,
+            "operational_state": "operational",
+            "data_currency": "current",
+            "source_connected": True,
+        },
+        "climate_reference_12m": {
+            "implemented": True,
+            "operational_state": "operational",
+            "data_currency": "historical",
+            "source_connected": True,
+        },
+        "soil_profile": {
+            "implemented": True,
+            "operational_state": "operational",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "crop_recommendations": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "disease_watch": {
+            "implemented": True,
+            "operational_state": "operational",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "leaf_vision_image_qa": {
+            "implemented": True,
+            "operational_state": "operational",
+            "data_currency": "current",
+            "source_connected": True,
+        },
+        "leaf_vision_disease_model": {
+            "implemented": True,
+            "operational_state": "operational" if cv_loaded else "unavailable",
+            "data_currency": "estimated" if cv_loaded else "unavailable",
+            "source_connected": cv_loaded,
+        },
+        "economics_and_market": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": tavily_configured,
+        },
+        "reforestation_biomass": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "resilience_passport": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "rupture_simulation": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "simulated",
+            "source_connected": False,
+        },
+    }
+
+    modules: Dict[str, Dict[str, Any]] = {}
+    status_summary: Dict[str, int] = {s.value: 0 for s in DataStatus}
+
+    for key, prov in catalog.items():
+        meta = module_runtime_meta.get(key, {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "unavailable",
+            "source_connected": False,
+        })
+        st = prov["status"]
+        status_summary[st] = status_summary.get(st, 0) + 1
+        modules[key] = {
+            **meta,
+            "data_status": st,
+            "provenance": prov,
+        }
+
+    return {
+        "schema_version": "1.0",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "runtime_environment": {
+            "database_backend": db_backend,
+            "database_persistent_production_ready": db_backend == "postgresql",
+            "storage_backend": storage_backend,
+            "storage_durable_cloud_configured": storage_backend == "s3",
+            "llm_provider": llm_provider,
+            "llm_external_configured": llm_external_configured,
+            "tavily_search_configured": tavily_configured,
+            "leaf_cv_model_status": cv_status.get("status"),
+            "leaf_cv_pipeline_version": cv_status.get("pipeline_version"),
+        },
+        "status_summary": status_summary,
+        "modules": modules,
+        "policy_notes": [
+            "Only genuinely observed or live upstream readings are tagged REAL.",
+            "Rule-based scores, SoilGrids maps, and catalog benchmarks are tagged ESTIMATED.",
+            "Scenario propagation outputs are tagged SIMULATED.",
+            "Undeployed ML models and unreachable upstream feeds are tagged UNAVAILABLE.",
+        ],
+    }
