@@ -1,7 +1,7 @@
 # TerraLux AI — Mission 1.1-C: CDSE Sentinel-2 L2A Acquisition Pipeline
 
-> **Status:** `COMPLETED (Public STAC Discovery Live • Process API Ready, Awaiting CDSE OAuth2 Credentials)`  
-> **Version:** `cdse-s2l2a-v1.0.0`  
+> **Status:** `ACCEPTED WITH CONDITIONS (Final Validation Complete — Public STAC Live • Process API Ready, Awaiting CDSE OAuth2 Credentials)`  
+> **Engine Version:** `eo-indices-v1.1.0` / `s2-scl-qc-v1.1.0` / `cdse-s2l2a-v1.0.0`  
 > **Scope Boundary:** Sentinel-2 L2A optical acquisition only. Temporal change detection (`1.1-E`) and Sentinel-1 SAR (`1.1-F`) are **not** started.  
 > **Language Policy:** Strict English-only across code, APIs, errors, UI, and documentation.
 
@@ -58,6 +58,10 @@ No spectral formulas or SCL masking rules were duplicated.
 - `scene_status`: strictly distinguishes `DISCOVERED` (missing bands / metadata only), `AVAILABLE` (required assets listed), and `PROCESSED` (bands acquired and computed).
 - `scene_cloud_cover_pct` (STAC tile-level) is stored **separately** from `parcel_cloud_shadow_ratio` (computed inside the parcel boundary from SCL classes `3, 8, 9, 10`).
 - `data_status = "REAL"` is written **only** when Process API actually returned valid band arrays meeting coverage thresholds; otherwise `UNAVAILABLE`.
+- **v1.1.0 scientific refinements:**
+  - **EVI** no longer clips valid finite values outside `[-1, 1]` to `NaN`; they are preserved and counted in `unusual_value_count`.
+  - **Index-specific SCL policies:** `NDVI`/`NDMI`/`EVI` exclude `WATER (6)` by default (`valid_scl_classes=(4, 5)`); `NDWI` preserves `WATER (6)` (`(4, 5, 6)`). Callers may explicitly override for flooded-paddy monitoring.
+  - **Native resolution provenance:** `band_native_resolutions_m` (`B11: 20`, `SCL: 20`, `B02/B03/B04/B08: 10`) is preserved in every observation's reproducibility metadata, and server-side alignment from CDSE Process API is explicitly recorded as `resampling_method="cdse_server_aligned_grid"`.
 - If `CDSE_CLIENT_ID` / `CDSE_CLIENT_SECRET` are missing, `POST /api/parcels/{id}/eo/acquisitions` honestly returns **`HTTP 503`** without fabricating data.
 
 ---

@@ -1,6 +1,6 @@
 # TerraLux AI — Risk and Dependency Register
 
-> Updated: 2026-12-23 (Phase 0 Final Consolidation)
+> Updated: 2026-12-23 (Mission 1.1-C Final Validation — `ACCEPTED WITH CONDITIONS`)
 
 | ID | Category | Risk / Issue | Severity | Impact | Blocking Status | Mitigation | Owner |
 |---|---|---|---|---|---|---|---|

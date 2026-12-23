@@ -1,7 +1,7 @@
 # TerraLux AI — Mission 1.1-B: Spectral Indices & Scientific Quality Engine
 
 > **Status:** `COMPLETED` (offline computation & quality foundation; connected to CDSE connector in **Mission 1.1-C** via `app/eo/processing.py`)  
-> **Version:** `eo-indices-v1.0.0` / `s2-scl-qc-v1.0.0`  
+> **Version:** `eo-indices-v1.1.0` / `s2-scl-qc-v1.1.0`  
 > **Scope Boundary:** No Copernicus CDSE authentication, Sentinel-2 downloads, or external satellite APIs are implemented in this increment (planned for **Mission 1.1-C**).  
 > **Language Policy:** Strict English-only across code, APIs, errors, and documentation.
 
@@ -31,7 +31,7 @@
 | **NDVI** | Normalized Difference Vegetation Index | `(B08 - B04) / (B08 + B04)` | **10 m** | `[-1, 1]` | Rouse et al. (1974). Saturates in dense tropical canopy; sensitive to soil brightness. |
 | **NDMI** | Normalized Difference Moisture Index (Gao) | `(B08 - B11) / (B08 + B11)` | **20 m** | `[-1, 1]` | Gao (1996). Canopy water content proxy. Distinct from McFeeters NDWI. |
 | **NDWI** | Normalized Difference Water Index (McFeeters) | `(B03 - B08) / (B03 + B08)` | **10 m** | `[-1, 1]` | McFeeters (1996). Open surface water detection; confounded by shadows/built-up surfaces. |
-| **EVI** | Enhanced Vegetation Index | `2.5 * (B08 - B04) / (B08 + 6*B04 - 7.5*B02 + 1)` | **10 m** | `[-1, 1]` | Huete et al. (2002). Strictly assumes reflectance scaled to `[0, 1]`. Outliers outside `[-1, 1]` become `NaN`. |
+| **EVI** | Enhanced Vegetation Index | `2.5 * (B08 - B04) / (B08 + 6*B04 - 7.5*B02 + 1)` | **10 m** | Unbounded (typical `[-1, 1]`) | Huete et al. (2002). Strictly assumes reflectance scaled to `[0, 1]`. **v1.1.0:** finite values outside `[-1, 1]` are preserved and flagged in `unusual_value_count` rather than converted to `NaN`. |
 
 ### Band Definitions & Reflectance Scaling
 - `B02` (Blue, ~492 nm, **10 m**), `B03` (Green, ~560 nm, **10 m**), `B04` (Red, ~665 nm, **10 m**), `B08` (NIR, ~833 nm, **10 m**), `B11` (SWIR1, ~1614 nm, **20 m**), `SCL` (discrete classes 0–11, **20 m**).
@@ -57,7 +57,9 @@ All computations run vectorized inside `np.errstate(divide="ignore", invalid="ig
 | Non-finite input (`NaN`, `+inf`, `-inf`) | Output `NaN`; counted in `invalid_pixel_counts["non_finite_input"]` |
 | Reflectance outside `[min_reflectance, max_reflectance]` | Output `NaN`; counted in `invalid_pixel_counts["out_of_reflectance_range"]` |
 | `abs(denominator) <= eps` (default `1e-6`) | Output `NaN`; counted in `invalid_pixel_counts["zero_or_near_zero_denominator"]` |
-| Computed index outside `[-1, 1]` | Output `NaN`; counted in `invalid_pixel_counts["index_out_of_range"]` |
+| Computed index outside hard bounds (`[-1, 1]` for NDVI/NDMI/NDWI only) | Output `NaN`; counted in `invalid_pixel_counts["index_out_of_range"]` |
+| Non-finite computed result (`±inf`, `NaN`) | Output `NaN`; counted in `invalid_pixel_counts["non_finite_result"]` |
+| EVI finite value outside typical range `[-1, 1]` | **Preserved** (NOT converted to `NaN`); counted separately in `unusual_value_count` |
 
 Invalid pixels **always remain `NaN`** — never replaced with `0` or fabricated vegetation values.
 
@@ -73,7 +75,7 @@ Invalid pixels **always remain `NaN`** — never replaced with `0` or fabricated
 | 3 | `CLOUD_SHADOWS` | No | **Yes** | Cloud shadow biases indices |
 | 4 | `VEGETATION` | **Yes** | No | Classified vegetation |
 | 5 | `BARE_SOILS` | **Yes** | No | Bare soil (fallow/emergence) |
-| 6 | `WATER` | **Yes** | No | Open water (configurable for crop-only runs) |
+| 6 | `WATER` | Canopy: No / **NDWI: Yes** | No | Excluded from terrestrial canopy indices (`NDVI`/`NDMI`/`EVI`); preserved for open-water detection (`NDWI`) and configurable via `QualityPolicy` (e.g., flooded rice paddies). |
 | 7 | `UNCLASSIFIED` | No | No | Ambiguous class (opt-in via `QualityPolicy`) |
 | 8 | `CLOUD_MEDIUM_PROBABILITY` | No | **Yes** | Medium-probability cloud |
 | 9 | `CLOUD_HIGH_PROBABILITY` | No | **Yes** | High-probability cloud |

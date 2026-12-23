@@ -103,6 +103,8 @@ def test_ndmi_gao_known_analytical_values_and_resampling():
         b11_resampling="nearest_neighbor",
     )
     assert res_rs.resampling_method == "nearest_neighbor"
+    assert res_rs.band_native_resolutions_m == {"B08": 10, "B11": 20}
+    assert res_rs.spec.native_resolution_m == 20
     assert res_rs.values.shape == (4, 4)
     # Top-left quadrant uses B11=0.10 -> (0.4-0.1)/0.5 = 0.6
     # Bottom-right quadrant uses B11=0.40 -> (0.4-0.4)/0.8 = 0.0
@@ -123,25 +125,33 @@ def test_ndwi_mcfeeters_known_analytical_values():
     assert res.spec.native_resolution_m == 10
 
 
-def test_evi_known_analytical_values_and_out_of_range_masking():
+def test_evi_known_analytical_values_and_unusual_value_preservation():
     """
     EVI = 2.5 * (B08 - B04) / (B08 + 6*B04 - 7.5*B02 + 1)
-    Case 1: B08=0.40, B04=0.10, B02=0.05
+    Case 1 (typical): B08=0.40, B04=0.10, B02=0.05
       num = 2.5 * 0.30 = 0.75
       den = 0.40 + 0.60 - 0.375 + 1.0 = 1.625
       EVI = 0.75 / 1.625 = 6 / 13 = 0.46153846...
-    Case 2 (extreme blue artifact producing EVI > 1): B08=0.90, B04=0.05, B02=0.20
-      num = 2.5 * 0.85 = 2.125
-      den = 0.90 + 0.30 - 1.50 + 1.0 = 0.70
-      EVI = 3.0357 -> outside [-1, 1] -> MUST become NaN!
+    Case 2 (unusual > 1, mathematically valid!): B08=0.80, B04=0.04, B02=0.10
+      num = 2.5 * 0.76 = 1.90
+      den = 0.80 + 0.24 - 0.75 + 1.0 = 1.29
+      EVI = 1.90 / 1.29 = 1.4728682... -> MUST be KEPT & flagged unusual (NOT NaN)!
+    Case 3 (near-zero denominator): B08=0.0, B04=0.0, B02=1.0/7.5
+      den = 0.0 -> MUST become NaN!
     """
-    b08 = np.array([[0.40, 0.90]], dtype=np.float32)
-    b04 = np.array([[0.10, 0.05]], dtype=np.float32)
-    b02 = np.array([[0.05, 0.20]], dtype=np.float32)
+    b08 = np.array([[0.40, 0.80, 0.0]], dtype=np.float32)
+    b04 = np.array([[0.10, 0.04, 0.0]], dtype=np.float32)
+    b02 = np.array([[0.05, 0.10, 1.0 / 7.5]], dtype=np.float32)
     res = compute_spectral_index("EVI", {"B08": b08, "B04": b04, "B02": b02})
     np.testing.assert_allclose(res.values[0, 0], 6.0 / 13.0, rtol=1e-6, atol=1e-6)
-    assert np.isnan(res.values[0, 1])
-    assert res.invalid_pixel_counts["index_out_of_range"] == 1
+    np.testing.assert_allclose(res.values[0, 1], 1.90 / 1.29, rtol=1e-6, atol=1e-6)
+    assert res.spec.output_range is None
+    assert not res.unusual_value_mask[0, 0]
+    assert bool(res.unusual_value_mask[0, 1]) is True
+    assert res.unusual_value_count == 1
+    assert np.isnan(res.values[0, 2])
+    assert res.invalid_pixel_counts["zero_or_near_zero_denominator"] == 1
+    assert res.invalid_pixel_counts["index_out_of_range"] == 0
 
 
 def test_normalize_reflectance_sentinel2_pb04_offset():
@@ -208,16 +218,49 @@ def test_scl_all_12_classes_documented_and_classified():
 
     scl = np.arange(12, dtype=np.int16).reshape(3, 4)
     res = build_scl_mask(scl, (3, 4))
-    # Default valid classes: 4 (VEGETATION), 5 (BARE_SOILS), 6 (WATER)
-    assert int(np.count_nonzero(res.valid_mask)) == 3
+    # Default terrestrial canopy policy: 4 (VEGETATION), 5 (BARE_SOILS) — water (6) excluded
+    assert int(np.count_nonzero(res.valid_mask)) == 2
+    assert not res.valid_mask[1, 2]  # class 6 (WATER) excluded from canopy default
     assert int(np.count_nonzero(res.cloud_or_shadow_mask)) == 4
 
-    # Configurable policy: include UNCLASSIFIED (7) and SNOW_ICE (11), exclude WATER (6)
+    # Surface water policy (NDWI) keeps WATER (6)
+    from app.eo import default_quality_policy_for_index
+    ndwi_pol = default_quality_policy_for_index("NDWI")
+    assert 6 in ndwi_pol.valid_scl_classes
+    res_ndwi = build_scl_mask(scl, (3, 4), policy=ndwi_pol)
+    assert int(np.count_nonzero(res_ndwi.valid_mask)) == 3
+    assert res_ndwi.valid_mask[1, 2]  # class 6 preserved for NDWI
+
+    # NDVI / NDMI / EVI exclude WATER (6) by default
+    for canopy_idx in ("NDVI", "NDMI", "EVI"):
+        assert 6 not in default_quality_policy_for_index(canopy_idx).valid_scl_classes
+
+    # Configurable override: e.g., flooded paddy rice analysis can opt into class 6, or winter LUX into 11
     custom_pol = QualityPolicy(valid_scl_classes=(4, 5, 7, 11))
     res_custom = build_scl_mask(scl, (3, 4), policy=custom_pol)
     assert int(np.count_nonzero(res_custom.valid_mask)) == 4
     assert not res_custom.valid_mask[1, 2]  # class 6 excluded
     assert res_custom.valid_mask[2, 3]  # class 11 included
+
+
+def test_pipeline_water_excluded_for_ndvi_but_kept_for_ndwi():
+    """Demonstrates index-specific default SCL policy end-to-end inside pipeline."""
+    b03 = np.full((1, 4), 0.12, dtype=np.float32)
+    b04 = np.full((1, 4), 0.10, dtype=np.float32)
+    b08 = np.array([[0.50, 0.50, 0.50, 0.04]], dtype=np.float32)
+    scl = np.array([[4, 4, 5, 6]], dtype=np.int16)  # 3 land/veg + 1 open water
+
+    ndvi_res = compute_parcel_spectral_index("NDVI", {"B08": b08, "B04": b04}, scl=scl, is_simulated=True)
+    ndwi_res = compute_parcel_spectral_index("NDWI", {"B03": b03, "B08": b08}, scl=scl, is_simulated=True)
+
+    assert ndvi_res.valid_scl_classes == [4, 5]
+    assert ndvi_res.quality.valid_pixels == 3
+    assert np.isnan(ndvi_res.masked_values[0, 3])  # water pixel excluded from NDVI
+
+    assert ndwi_res.valid_scl_classes == [4, 5, 6]
+    assert ndwi_res.quality.valid_pixels == 4
+    assert np.isfinite(ndwi_res.masked_values[0, 3])  # water pixel preserved for NDWI
+    np.testing.assert_allclose(ndwi_res.masked_values[0, 3], (0.12 - 0.04) / (0.12 + 0.04), atol=1e-6)
 
 
 def test_quality_thresholds_and_cloud_vs_invalid_separation():

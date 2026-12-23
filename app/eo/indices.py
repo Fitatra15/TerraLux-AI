@@ -22,7 +22,7 @@ from typing import Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 
-ENGINE_VERSION = "eo-indices-v1.0.0"
+ENGINE_VERSION = "eo-indices-v1.1.0"
 DEFAULT_DENOMINATOR_EPS = 1e-6
 MAX_RASTER_PIXELS = 4_000_000  # 2000 x 2000 (~16 MB float32 per band; safe on 512 MB RAM)
 DEFAULT_MIN_REFLECTANCE = 0.0
@@ -61,7 +61,8 @@ class IndexSpec:
     formula: str
     required_bands: Tuple[str, ...]
     native_resolution_m: int
-    output_range: Tuple[float, float]
+    output_range: Optional[Tuple[float, float]]  # Hard mathematical bounds (None if unbounded, e.g. EVI)
+    typical_range: Tuple[float, float]  # Scientifically typical operational range for flagging unusual values
     citation: str
     limitations: Tuple[str, ...]
     uses_resampled_band: bool = False
@@ -75,6 +76,7 @@ INDEX_SPECS: Dict[str, IndexSpec] = {
         required_bands=("B08", "B04"),
         native_resolution_m=10,
         output_range=(-1.0, 1.0),
+        typical_range=(-1.0, 1.0),
         citation="Rouse et al. (1974)",
         limitations=(
             "Saturates in dense multi-layer tropical canopies (e.g., shaded vanilla/cocoa in Diana).",
@@ -91,9 +93,11 @@ INDEX_SPECS: Dict[str, IndexSpec] = {
         required_bands=("B08", "B11"),
         native_resolution_m=20,
         output_range=(-1.0, 1.0),
+        typical_range=(-1.0, 1.0),
         citation="Gao (1996) — often confused with McFeeters NDWI; labeled NDMI here for precision.",
         limitations=(
             "B11 has 20 m native resolution while B08 has 10 m; combining them on a 10 m grid via resampling does NOT create additional native 20 m SWIR spatial detail.",
+            "Small parcels (< 0.2 ha) contain fewer than 5 native 20 m B11 pixels; mixed edge pixels strongly affect reliability.",
             "Measures canopy/vegetation water content proxy, not direct soil volumetric moisture.",
             "Sensitive to exposed soil wetness after recent rainfall.",
         ),
@@ -106,6 +110,7 @@ INDEX_SPECS: Dict[str, IndexSpec] = {
         required_bands=("B03", "B08"),
         native_resolution_m=10,
         output_range=(-1.0, 1.0),
+        typical_range=(-1.0, 1.0),
         citation="McFeeters (1996) — open surface water detection (distinct from Gao NDMI).",
         limitations=(
             "Designed to delineate open surface water bodies; not a canopy moisture index (use NDMI for vegetation water content).",
@@ -120,12 +125,13 @@ INDEX_SPECS: Dict[str, IndexSpec] = {
         formula="2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1)",
         required_bands=("B08", "B04", "B02"),
         native_resolution_m=10,
-        output_range=(-1.0, 1.0),
+        output_range=None,  # Not mathematically bounded to [-1, 1] — preserve finite valid values
+        typical_range=(-1.0, 1.0),
         citation="Huete et al. (2002) — requires surface reflectance scaled strictly to [0, 1].",
         limitations=(
             "Uses fixed soil/atmosphere adjustment constants (L=1, C1=6, C2=7.5, G=2.5) strictly valid only for surface reflectance scaled to [0, 1].",
-            "Sensitive to residual blue-band aerosol contamination and thin cirrus.",
-            "Denominator can approach zero under extreme invalid inputs; values outside [-1, 1] are marked invalid (NaN).",
+            "Unlike normalized-difference indices, EVI is NOT mathematically bounded to [-1, 1]: finite values outside [-1, 1] are preserved and flagged as unusual for scientific inspection (not converted to NaN).",
+            "Sensitive to residual blue-band aerosol contamination and thin cirrus; near-zero denominators (|den| <= eps) and non-finite results remain strictly NaN.",
         ),
         uses_resampled_band=False,
     ),
@@ -138,10 +144,13 @@ class IndexComputation:
     values: np.ndarray  # float32 array; invalid pixels strictly NaN
     valid_reflectance_mask: np.ndarray  # bool mask: all required bands finite & in reflectance range
     zero_denominator_mask: np.ndarray  # bool mask: abs(denom) <= eps
-    out_of_range_mask: np.ndarray  # bool mask: finite result outside spec.output_range
+    out_of_range_mask: np.ndarray  # bool mask: finite result outside hard mathematical bounds (always False for EVI)
+    unusual_value_mask: np.ndarray  # bool mask: finite kept value outside typical_range (e.g., EVI outside [-1, 1])
+    band_native_resolutions_m: Dict[str, int]
     resampling_method: ResamplingMethod
     reflectance_scale_note: str
     invalid_pixel_counts: Dict[str, int]
+    unusual_value_count: int
 
 
 def normalize_reflectance(
@@ -370,9 +379,27 @@ def compute_spectral_index(
         raw_out = np.full(target_shape, np.nan, dtype=np.float32)
         raw_out[computable] = (num[computable] / den[computable]).astype(np.float32)
 
-    low, high = spec.output_range
-    out_of_range = computable & (~np.isfinite(raw_out) | (raw_out < low) | (raw_out > high))
-    raw_out[out_of_range] = np.nan
+    non_finite_result = computable & ~np.isfinite(raw_out)
+    raw_out[non_finite_result] = np.nan
+
+    # Hard bounds apply strictly to normalized-difference indices (NDVI/NDMI/NDWI).
+    # For EVI (output_range=None), finite values outside typical_range [-1, 1] are KEPT
+    # and flagged in unusual_value_mask rather than silently discarded as NaN.
+    if spec.output_range is not None:
+        low, high = spec.output_range
+        out_of_range = computable & ~non_finite_result & ((raw_out < low) | (raw_out > high))
+        raw_out[out_of_range] = np.nan
+    else:
+        out_of_range = np.zeros(target_shape, dtype=bool)
+
+    typ_low, typ_high = spec.typical_range
+    unusual_value_mask = (
+        computable
+        & np.isfinite(raw_out)
+        & ((raw_out < typ_low) | (raw_out > typ_high))
+    )
+
+    band_native_res = {b: BAND_SPECS[b].native_resolution_m for b in spec.required_bands}
 
     return IndexComputation(
         spec=spec,
@@ -380,6 +407,8 @@ def compute_spectral_index(
         valid_reflectance_mask=valid_refl,
         zero_denominator_mask=zero_denom,
         out_of_range_mask=out_of_range,
+        unusual_value_mask=unusual_value_mask,
+        band_native_resolutions_m=band_native_res,
         resampling_method=resampling_used,
         reflectance_scale_note=(
             f"Assumes unitless surface reflectance scaled to [{min_reflectance}, {max_reflectance}] "
@@ -389,8 +418,10 @@ def compute_spectral_index(
             "non_finite_input": int(np.count_nonzero(non_finite_mask)),
             "out_of_reflectance_range": int(np.count_nonzero(out_of_refl_bounds_mask)),
             "zero_or_near_zero_denominator": int(np.count_nonzero(zero_denom)),
+            "non_finite_result": int(np.count_nonzero(non_finite_result)),
             "index_out_of_range": int(np.count_nonzero(out_of_range)),
         },
+        unusual_value_count=int(np.count_nonzero(unusual_value_mask)),
     )
 
 
@@ -402,8 +433,10 @@ def list_supported_indices() -> List[Dict[str, object]]:
             "full_name": s.full_name,
             "formula": s.formula,
             "required_bands": list(s.required_bands),
+            "band_native_resolutions_m": {b: BAND_SPECS[b].native_resolution_m for b in s.required_bands},
             "native_resolution_m": s.native_resolution_m,
-            "output_range": list(s.output_range),
+            "output_range": list(s.output_range) if s.output_range is not None else None,
+            "typical_range": list(s.typical_range),
             "uses_resampled_band": s.uses_resampled_band,
             "citation": s.citation,
             "limitations": list(s.limitations),

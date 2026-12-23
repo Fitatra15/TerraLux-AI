@@ -85,6 +85,16 @@ class AcquiredBandStack:
     grid: RasterGrid
     harmonized_values: bool
     processing_note: str
+    band_native_resolutions_m: Dict[str, int] = None  # type: ignore[assignment]
+    server_side_resampling: Optional[str] = "cdse_server_aligned_grid"
+
+    def __post_init__(self) -> None:
+        if self.band_native_resolutions_m is None:
+            object.__setattr__(
+                self,
+                "band_native_resolutions_m",
+                {"B02": 10, "B03": 10, "B04": 10, "B08": 10, "B11": 20, "SCL": 20},
+            )
 
 
 def compute_output_dimensions(

@@ -244,7 +244,6 @@ def acquire_and_process_parcel_scene(
         max_cloud_coverage=100.0,  # Parcel-level SCL decides validity, not coarse tile %
     )
 
-    q_pol = quality_policy or QualityPolicy()
     acquired_dt = _parse_utc_naive(scene.acquired_at)
     saved_rows: List[EOObservation] = []
 
@@ -256,9 +255,10 @@ def acquire_and_process_parcel_scene(
             parcel_geojson=boundary,
             grid=band_stack.grid,
             mask_policy="pixel_center",
-            quality_policy=q_pol,
+            quality_policy=quality_policy,  # None -> applies index-specific default SCL policy
             allow_resample_b11=True,
             b11_resampling="nearest_neighbor",
+            external_resampling_note=band_stack.server_side_resampling,
             sensor=f"Sentinel-2 L2A ({scene.platform or 'MSI'})",
             acquired_at=scene.acquired_at,
             source_label="Copernicus Data Space Ecosystem (Sentinel-2 L2A Process API)",

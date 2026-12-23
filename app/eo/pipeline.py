@@ -40,6 +40,7 @@ from app.eo.quality import (
     QualityPolicy,
     QualitySummary,
     build_scl_mask,
+    default_quality_policy_for_index,
     summarize_index_quality,
 )
 from app.provenance import DataStatus, ProvenanceRecord, build_provenance
@@ -51,16 +52,20 @@ class SpectralIndexResult:
     formula: str
     engine_version: str
     input_bands: List[str]
+    band_native_resolutions_m: Dict[str, int]
     sensor: Optional[str]
     acquired_at: Optional[str]
     processed_at: str
     spatial_resolution_m: int
     resampling_method: str
     cloud_mask_method: str
+    scl_policy_name: str
+    valid_scl_classes: List[int]
     parcel_geometry_hash: Optional[str]
     mask_policy: Optional[str]
     masked_values: np.ndarray  # float32 (H, W) with exterior & invalid pixels set to NaN
     invalid_pixel_counts: Dict[str, int]
+    unusual_value_count: int
     quality: QualitySummary
     uncertainty: str
     limitations: List[str]
@@ -72,15 +77,19 @@ class SpectralIndexResult:
             "formula": self.formula,
             "engine_version": self.engine_version,
             "input_bands": list(self.input_bands),
+            "band_native_resolutions_m": dict(self.band_native_resolutions_m),
             "sensor": self.sensor,
             "acquired_at": self.acquired_at,
             "processed_at": self.processed_at,
             "spatial_resolution_m": self.spatial_resolution_m,
             "resampling_method": self.resampling_method,
             "cloud_mask_method": self.cloud_mask_method,
+            "scl_policy_name": self.scl_policy_name,
+            "valid_scl_classes": list(self.valid_scl_classes),
             "parcel_geometry_hash": self.parcel_geometry_hash,
             "mask_policy": self.mask_policy,
             "invalid_pixel_counts": dict(self.invalid_pixel_counts),
+            "unusual_value_count": self.unusual_value_count,
             "quality": self.quality.to_dict(),
             "uncertainty": self.uncertainty,
             "limitations": list(self.limitations),
@@ -99,6 +108,7 @@ def compute_parcel_spectral_index(
     quality_policy: Optional[QualityPolicy] = None,
     allow_resample_b11: bool = False,
     b11_resampling: ResamplingMethod = "nearest_neighbor",
+    external_resampling_note: Optional[str] = None,
     eps: float = DEFAULT_DENOMINATOR_EPS,
     min_reflectance: float = DEFAULT_MIN_REFLECTANCE,
     max_reflectance: float = DEFAULT_MAX_REFLECTANCE,
@@ -112,6 +122,8 @@ def compute_parcel_spectral_index(
 
     - When ``is_simulated=True`` (default in Mission 1.1-B), provenance status is strictly
       ``DataStatus.SIMULATED`` — never ``REAL``.
+    - If ``quality_policy`` is omitted, applies ``default_quality_policy_for_index(index_name)``
+      so water (SCL 6) is excluded from canopy indices (NDVI/NDMI/EVI) and preserved for NDWI.
     - If ``parcel_geojson`` is provided, ``grid`` is required and pixels outside the parcel
       (including interior holes) are strictly masked out as ``NaN``.
     """
@@ -119,7 +131,7 @@ def compute_parcel_spectral_index(
         raise SpectralInputError("RasterGrid is required when parcel_geojson is supplied.")
 
     processed_at = datetime.now(timezone.utc).isoformat()
-    q_policy = quality_policy or QualityPolicy()
+    q_policy = quality_policy or default_quality_policy_for_index(index_name)
 
     comp = compute_spectral_index(
         index_name,
@@ -168,12 +180,23 @@ def compute_parcel_spectral_index(
         policy=q_policy,
     )
 
+    effective_resampling = (
+        external_resampling_note
+        if (external_resampling_note and comp.spec.uses_resampled_band and comp.resampling_method == "none")
+        else comp.resampling_method
+    )
+
     limitations = list(comp.spec.limitations)
     limitations.append(comp.reflectance_scale_note)
-    if comp.resampling_method != "none":
+    if effective_resampling != "none":
         limitations.append(
-            f"B11 was resampled from 20 m native resolution using '{comp.resampling_method}'; "
+            f"B11 retains 20 m native resolution even when aligned via '{effective_resampling}'; "
             "resampling does NOT add native spatial information."
+        )
+    if comp.unusual_value_count > 0:
+        limitations.append(
+            f"{comp.unusual_value_count} numerically valid {comp.spec.name} pixel(s) fell outside "
+            f"the typical range {list(comp.spec.typical_range)} and were preserved for review."
         )
     if parcel_mask_res is None:
         limitations.append(
@@ -214,7 +237,7 @@ def compute_parcel_spectral_index(
         method=f"{comp.spec.name} = {comp.spec.formula} [{ENGINE_VERSION}]",
         resolution=(
             f"{comp.spec.native_resolution_m} m native"
-            + (f" (B11 resampled via {comp.resampling_method})" if comp.resampling_method != "none" else "")
+            + (f" (B11 aligned via {effective_resampling})" if effective_resampling != "none" else "")
         ),
         geographic_coverage=(
             f"Parcel geometry hash {parcel_mask_res.geometry_hash[:12]}..."
@@ -228,11 +251,15 @@ def compute_parcel_spectral_index(
             "index_name": comp.spec.name,
             "formula": comp.spec.formula,
             "input_bands": list(comp.spec.required_bands),
+            "band_native_resolutions_m": dict(comp.band_native_resolutions_m),
             "sensor": sensor,
             "acquired_at": acquired_at,
             "processed_at": processed_at,
-            "resampling_method": comp.resampling_method,
+            "resampling_method": effective_resampling,
             "cloud_mask_method": cloud_mask_method,
+            "scl_policy_name": q_policy.policy_name,
+            "valid_scl_classes": list(q_policy.valid_scl_classes),
+            "unusual_value_count": comp.unusual_value_count,
             "parcel_geometry_hash": parcel_mask_res.geometry_hash if parcel_mask_res else None,
             "mask_policy": mask_policy if parcel_mask_res else None,
             "valid_pixel_ratio": quality.valid_pixel_ratio,
@@ -248,16 +275,20 @@ def compute_parcel_spectral_index(
         formula=comp.spec.formula,
         engine_version=ENGINE_VERSION,
         input_bands=list(comp.spec.required_bands),
+        band_native_resolutions_m=dict(comp.band_native_resolutions_m),
         sensor=sensor,
         acquired_at=acquired_at,
         processed_at=processed_at,
         spatial_resolution_m=comp.spec.native_resolution_m,
-        resampling_method=comp.resampling_method,
+        resampling_method=effective_resampling,
         cloud_mask_method=cloud_mask_method,
+        scl_policy_name=q_policy.policy_name,
+        valid_scl_classes=list(q_policy.valid_scl_classes),
         parcel_geometry_hash=parcel_mask_res.geometry_hash if parcel_mask_res else None,
         mask_policy=mask_policy if parcel_mask_res else None,
         masked_values=masked_vals,
         invalid_pixel_counts=comp.invalid_pixel_counts,
+        unusual_value_count=comp.unusual_value_count,
         quality=quality,
         uncertainty=uncertainty,
         limitations=limitations,

@@ -31,6 +31,7 @@ from app.eo.masking import (
 from app.eo.pipeline import SpectralIndexResult, compute_parcel_spectral_index
 from app.eo.quality import (
     CLOUD_AND_SHADOW_SCL_CODES,
+    INDEX_SCL_POLICIES,
     SCL_CLASSES,
     SCL_MASK_VERSION,
     QualityPolicy,
@@ -39,6 +40,7 @@ from app.eo.quality import (
     SclClassInfo,
     SclMaskResult,
     build_scl_mask,
+    default_quality_policy_for_index,
     describe_scl_policy,
     summarize_index_quality,
 )
@@ -50,6 +52,7 @@ __all__ = [
     "DEFAULT_MAX_REFLECTANCE",
     "DEFAULT_MIN_REFLECTANCE",
     "ENGINE_VERSION",
+    "INDEX_SCL_POLICIES",
     "INDEX_SPECS",
     "MAX_RASTER_PIXELS",
     "SCL_CLASSES",
@@ -70,6 +73,7 @@ __all__ = [
     "build_scl_mask",
     "compute_parcel_spectral_index",
     "compute_spectral_index",
+    "default_quality_policy_for_index",
     "describe_scl_policy",
     "list_supported_indices",
     "normalize_reflectance",

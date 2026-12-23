@@ -396,6 +396,13 @@ def test_acquisition_processing_real_provenance_and_cache():
         # Tile cloud (15%) strictly separated from parcel SCL cloud/shadow ratio (>0.20)
         assert by_idx["NDVI"]["scene_cloud_cover_pct"] == 15.0
         assert by_idx["NDVI"]["parcel_cloud_shadow_ratio"] > 0.20
+        # NDMI retains native 20 m metadata AND explicitly discloses server-side alignment
+        assert by_idx["NDMI"]["resolution_m"] == 20
+        assert by_idx["NDMI"]["resampling_method"] == "cdse_server_aligned_grid"
+        assert by_idx["NDMI"]["provenance"]["reproducibility"]["band_native_resolutions_m"] == {"B08": 10, "B11": 20}
+        # Index-specific SCL policy recorded in reproducibility metadata
+        assert by_idx["NDVI"]["provenance"]["reproducibility"]["valid_scl_classes"] == [4, 5]
+        assert by_idx["NDWI"]["provenance"]["reproducibility"]["valid_scl_classes"] == [4, 5, 6]
 
         # Second call hits cache (no duplicate Process API call)
         _last_user_acquisition.clear()

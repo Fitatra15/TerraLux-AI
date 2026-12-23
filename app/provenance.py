@@ -229,7 +229,7 @@ def build_module_provenance_catalog() -> Dict[str, Dict[str, Any]]:
                 "Offline computation foundation only (Mission 1.1-B).",
                 "Operational coverage defaults (20% stats, 60% change detection) are not agronomic health proofs.",
             ],
-            model_or_method_version="eo-indices-v1.0.0",
+            model_or_method_version="eo-indices-v1.1.0",
         ),
         "eo_sentinel2_acquisition": build_provenance(
             source="Copernicus Data Space Ecosystem (CDSE STAC v1 + Process API)",

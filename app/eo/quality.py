@@ -20,7 +20,7 @@ import numpy as np
 
 from app.eo.indices import SpectralInputError, resample_array
 
-SCL_MASK_VERSION = "s2-scl-qc-v1.0.0"
+SCL_MASK_VERSION = "s2-scl-qc-v1.1.0"
 
 
 class QualityStatus(str, Enum):
@@ -46,7 +46,7 @@ SCL_CLASSES: Dict[int, SclClassInfo] = {
     3: SclClassInfo(3, "CLOUD_SHADOWS", False, True, "Excluded: cloud shadow biases reflectance and vegetation indices."),
     4: SclClassInfo(4, "VEGETATION", True, False, "Kept: classified vegetation surface."),
     5: SclClassInfo(5, "BARE_SOILS", True, False, "Kept: bare soil (needed for fallow/emergence monitoring)."),
-    6: SclClassInfo(6, "WATER", True, False, "Kept by default (required for McFeeters NDWI; configurable for crop-only analyses)."),
+    6: SclClassInfo(6, "WATER", False, False, "Excluded for terrestrial canopy indices (NDVI/NDMI/EVI); KEPT for open-water detection (NDWI) and configurable via QualityPolicy."),
     7: SclClassInfo(7, "UNCLASSIFIED", False, False, "Excluded by default (ambiguous class; opt-in via QualityPolicy)."),
     8: SclClassInfo(8, "CLOUD_MEDIUM_PROBABILITY", False, True, "Excluded: medium-probability cloud contamination."),
     9: SclClassInfo(9, "CLOUD_HIGH_PROBABILITY", False, True, "Excluded: high-probability cloud contamination."),
@@ -66,7 +66,8 @@ class QualityPolicy:
     Thresholds are operational defaults, NOT universal proof of agronomic health.
     """
 
-    valid_scl_classes: Tuple[int, ...] = (4, 5, 6)
+    valid_scl_classes: Tuple[int, ...] = (4, 5)
+    policy_name: str = "terrestrial_canopy_default"
     min_valid_ratio_for_stats: float = 0.20
     min_valid_ratio_for_change_detection: float = 0.60
     allow_scl_resample: bool = True
@@ -83,6 +84,25 @@ class QualityPolicy:
             raise SpectralInputError(
                 "min_valid_ratio_for_stats cannot exceed min_valid_ratio_for_change_detection."
             )
+
+
+# Explicit index-specific default SCL policies (Mission 1.1-C scientific validation):
+# - NDVI, NDMI, EVI measure terrestrial vegetation/canopy -> exclude open water (SCL 6)
+#   by default so ponds/flooded margins do not artificially skew canopy averages.
+#   (Users analyzing flooded rice paddies may explicitly pass QualityPolicy(valid_scl_classes=(4, 5, 6)).)
+# - NDWI (McFeeters) detects open surface water -> MUST keep WATER (SCL 6).
+INDEX_SCL_POLICIES: Dict[str, QualityPolicy] = {
+    "NDVI": QualityPolicy(valid_scl_classes=(4, 5), policy_name="terrestrial_canopy_ndvi"),
+    "NDMI": QualityPolicy(valid_scl_classes=(4, 5), policy_name="terrestrial_canopy_ndmi"),
+    "EVI": QualityPolicy(valid_scl_classes=(4, 5), policy_name="terrestrial_canopy_evi"),
+    "NDWI": QualityPolicy(valid_scl_classes=(4, 5, 6), policy_name="surface_water_ndwi"),
+}
+
+
+def default_quality_policy_for_index(index_name: str) -> QualityPolicy:
+    """Returns the scientifically appropriate default SCL masking policy for ``index_name``."""
+    key = (index_name or "").strip().upper()
+    return INDEX_SCL_POLICIES.get(key, QualityPolicy())
 
 
 @dataclass(frozen=True)
@@ -388,7 +408,15 @@ def describe_scl_policy(policy: Optional[QualityPolicy] = None) -> Dict[str, obj
     pol = policy or QualityPolicy()
     return {
         "version": SCL_MASK_VERSION,
+        "policy_name": pol.policy_name,
         "valid_scl_classes": list(pol.valid_scl_classes),
+        "index_default_policies": {
+            idx: {
+                "policy_name": p.policy_name,
+                "valid_scl_classes": list(p.valid_scl_classes),
+            }
+            for idx, p in INDEX_SCL_POLICIES.items()
+        },
         "cloud_and_shadow_classes": list(CLOUD_AND_SHADOW_SCL_CODES),
         "min_valid_ratio_for_stats": pol.min_valid_ratio_for_stats,
         "min_valid_ratio_for_change_detection": pol.min_valid_ratio_for_change_detection,
@@ -399,7 +427,8 @@ def describe_scl_policy(policy: Optional[QualityPolicy] = None) -> Dict[str, obj
             {
                 "code": info.code,
                 "name": info.name,
-                "valid_under_policy": info.code in pol.valid_scl_classes,
+                "valid_under_default_canopy_policy": info.code in pol.valid_scl_classes,
+                "valid_under_ndwi_water_policy": info.code in INDEX_SCL_POLICIES["NDWI"].valid_scl_classes,
                 "is_cloud_or_shadow": info.is_cloud_or_shadow,
                 "treatment_note": info.treatment_note,
             }
