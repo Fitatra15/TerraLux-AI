@@ -1,6 +1,6 @@
 # TerraLux AI — Mission 1.1-B: Spectral Indices & Scientific Quality Engine
 
-> **Status:** `COMPLETED` (offline computation & quality foundation only)  
+> **Status:** `COMPLETED` (offline computation & quality foundation; connected to CDSE connector in **Mission 1.1-C** via `app/eo/processing.py`)  
 > **Version:** `eo-indices-v1.0.0` / `s2-scl-qc-v1.0.0`  
 > **Scope Boundary:** No Copernicus CDSE authentication, Sentinel-2 downloads, or external satellite APIs are implemented in this increment (planned for **Mission 1.1-C**).  
 > **Language Policy:** Strict English-only across code, APIs, errors, and documentation.

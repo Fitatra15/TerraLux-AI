@@ -128,6 +128,22 @@ class Settings(BaseSettings):
     LEAF_MIN_BLUR_SCORE: float = 40.0
     LEAF_MIN_DIMENSION_PX: int = 128
 
+    # Mission 1.1-C — Copernicus Data Space Ecosystem (CDSE) Sentinel-2 L2A
+    CDSE_CLIENT_ID: Optional[str] = None
+    CDSE_CLIENT_SECRET: Optional[str] = None
+    CDSE_TOKEN_URL: str = (
+        "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+    )
+    CDSE_STAC_URL: str = "https://stac.dataspace.copernicus.eu/v1"
+    CDSE_PROCESS_URL: str = "https://sh.dataspace.copernicus.eu/api/v1/process"
+    CDSE_TIMEOUT_SECONDS: float = 30.0
+    CDSE_MAX_RETRIES: int = 2
+    CDSE_MAX_DATE_RANGE_DAYS: int = 365
+    CDSE_MAX_CONCURRENT_REQUESTS: int = 2
+    CDSE_MIN_SECONDS_BETWEEN_USER_ACQUISITIONS: float = 5.0
+    CDSE_MAX_OUTPUT_DIM_PX: int = 512
+    CDSE_HARMONIZE_VALUES: bool = True
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins_field(cls, v):

@@ -24,6 +24,7 @@ from app.models import (
 from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
     ParcelCreate, ParcelOut, ParcelGeometryUpdate, ParcelGeometryOut,
+    EOAcquisitionRequest,
     ParcelPhotoOut, ParcelPhotoItemOut,
     RecommendationResponse, CropRecommendationItem,
     EventOut, SoilProfileResponse, SoilPropertyItem,
@@ -94,10 +95,9 @@ def health():
 @router.get("/eo/status", tags=["Earth Observation"])
 def eo_status(current_user: User = Depends(get_current_user)):
     """
-    Authenticated Earth Observation readiness endpoint (Mission 1.1-B).
-    Reports implemented spectral-engine capabilities and honestly discloses that
-    live Copernicus CDSE / Sentinel-2 acquisition is not yet connected (Mission 1.1-C).
-    Never exposes credentials or internal secrets.
+    Authenticated Earth Observation readiness endpoint (Mission 1.1-B / 1.1-C).
+    Reports implemented spectral-engine capabilities, public STAC discovery availability,
+    boolean CDSE OAuth2 configuration status, and storage durability. Never exposes secrets.
     """
     from app.eo import (
         ENGINE_VERSION,
@@ -105,18 +105,27 @@ def eo_status(current_user: User = Depends(get_current_user)):
         describe_scl_policy,
         list_supported_indices,
     )
+    from app.eo.connectors.cdse_auth import is_cdse_configured
     from app.provenance import DataStatus, build_provenance
 
+    cdse_ready = is_cdse_configured()
+    durable_storage = (settings.STORAGE_BACKEND or "local").strip().lower() == "s3"
+    acq_status = "CONFIGURED" if cdse_ready else "UNAVAILABLE"
+
     prov = build_provenance(
-        source="TerraLux EO Spectral Engine (offline computation only)",
-        status=DataStatus.UNAVAILABLE,
-        method="readiness_check_no_external_satellite_connector",
+        source="Copernicus Data Space Ecosystem (STAC v1 + Process API)",
+        status=DataStatus.REAL if cdse_ready else DataStatus.UNAVAILABLE,
+        method="stac_discovery_plus_oauth2_process_api",
         resolution="10 m (B02/B03/B04/B08) / 20 m native (B11/SCL)",
         geographic_coverage="Validated EPSG:4326 parcel polygons",
-        uncertainty="External Sentinel-2 acquisition (CDSE) is not implemented in Mission 1.1-B.",
+        uncertainty=(
+            "CDSE OAuth2 credentials are configured; actual availability still depends on upstream quotas and scene cloud cover."
+            if cdse_ready
+            else "CDSE_CLIENT_ID and CDSE_CLIENT_SECRET are not configured; band acquisition is unavailable."
+        ),
         limitations=[
-            "Spectral indices engine is ready for offline/synthetic validation (SIMULATED) and future real L2A inputs.",
-            "No live satellite scenes, NDVI maps, or historical time-series are fetched yet.",
+            "Public STAC search discovers metadata only (scene status DISCOVERED/AVAILABLE, never PROCESSED).",
+            "Only scalar observation metrics and provenance are stored in SQL; durable raster storage requires S3/MinIO (Mission 0.4).",
         ],
         model_or_method_version=ENGINE_VERSION,
     )
@@ -124,16 +133,145 @@ def eo_status(current_user: User = Depends(get_current_user)):
         "spectral_engine_ready": True,
         "engine_version": ENGINE_VERSION,
         "max_raster_pixels": MAX_RASTER_PIXELS,
-        "satellite_acquisition_connected": False,
-        "acquisition_status": "UNAVAILABLE",
+        "stac_discovery_available": True,
+        "cdse_credentials_configured": cdse_ready,
+        "satellite_acquisition_connected": cdse_ready,
+        "acquisition_status": acq_status,
+        "storage_backend": (settings.STORAGE_BACKEND or "local").strip().lower(),
+        "durable_raster_storage": durable_storage,
         "supported_indices": list_supported_indices(),
         "scl_policy": describe_scl_policy(),
         "message": (
-            "Spectral indices and SCL quality engine ready for offline computation. "
-            "Live Sentinel-2 acquisition via Copernicus CDSE is not yet connected (planned for Mission 1.1-C)."
+            "CDSE Sentinel-2 L2A acquisition configured. Only scalar metrics are stored until S3/MinIO is enabled."
+            if cdse_ready
+            else "Spectral engine and public STAC scene discovery ready. Configure CDSE_CLIENT_ID and CDSE_CLIENT_SECRET to enable band acquisition."
         ),
         "provenance": prov.model_dump(),
     }
+
+@router.get("/parcels/{id}/eo/scenes", tags=["Earth Observation"])
+def search_parcel_eo_scenes(
+    id: str,
+    start_date: str = Query(..., description="ISO date YYYY-MM-DD"),
+    end_date: str = Query(..., description="ISO date YYYY-MM-DD"),
+    max_cloud: float = Query(60.0, ge=0.0, le=100.0),
+    limit: int = Query(10, ge=1, le=50),
+    page_token: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Discover real Sentinel-2 L2A scenes intersecting an owned parcel's saved polygon."""
+    from app.eo.connectors.cdse_auth import CdseError
+    from app.eo.connectors.cdse_stac import CdseStacClient
+
+    parcel = require_parcel_owner(id, current_user, db)
+    boundary = getattr(parcel, "boundary_geojson", None)
+    if not boundary:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This parcel has no saved GeoJSON boundary. Draw or import a boundary polygon before searching Sentinel-2 scenes.",
+        )
+    try:
+        stac = CdseStacClient()
+        res = stac.search_scenes(
+            boundary,
+            start_date,
+            end_date,
+            max_cloud_cover_pct=max_cloud,
+            limit=limit,
+            page_token=page_token,
+        )
+        return res.to_dict()
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except CdseError as exc:
+        raise HTTPException(status_code=exc.http_status, detail=str(exc))
+
+@router.post("/parcels/{id}/eo/acquisitions", tags=["Earth Observation"])
+def request_parcel_eo_acquisition(
+    id: str,
+    payload: EOAcquisitionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Acquire genuine Sentinel-2 L2A bands via CDSE Process API and process them with
+    Mission 1.1-B for an owned parcel. Never fabricates data when credentials are missing.
+    """
+    from app.eo.connectors.cdse_auth import CdseError
+    from app.eo.processing import acquire_and_process_parcel_scene
+
+    parcel = require_parcel_owner(id, current_user, db)
+    try:
+        result = acquire_and_process_parcel_scene(
+            parcel,
+            str(current_user.id),
+            db,
+            scene_id=payload.scene_id,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            max_cloud_cover_pct=payload.max_cloud_cover_pct,
+            indices=payload.indices,
+            force_refresh=payload.force_refresh,
+        )
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except CdseError as exc:
+        raise HTTPException(status_code=exc.http_status, detail=str(exc))
+
+@router.get("/parcels/{id}/eo/observations", tags=["Earth Observation"])
+def list_parcel_eo_observations(
+    id: str,
+    index_name: Optional[str] = Query(None),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List persisted scalar Earth Observation records for an owned parcel."""
+    from app.eo.processing import serialize_observation
+    from app.models import EOObservation
+
+    parcel = require_parcel_owner(id, current_user, db)
+    query = db.query(EOObservation).filter(EOObservation.parcel_id == parcel.id)
+    if index_name:
+        query = query.filter(EOObservation.index_name == index_name.strip().upper())
+    total = query.count()
+    rows = (
+        query.order_by(EOObservation.acquired_at.desc(), EOObservation.index_name.asc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return {
+        "parcel_id": str(parcel.id),
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "observations": [serialize_observation(r) for r in rows],
+    }
+
+@router.get("/parcels/{id}/eo/observations/{observation_id}", tags=["Earth Observation"])
+def get_parcel_eo_observation(
+    id: str,
+    observation_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retrieve a single persisted EOObservation belonging to an owned parcel."""
+    from app.eo.processing import serialize_observation
+    from app.models import EOObservation
+
+    parcel = require_parcel_owner(id, current_user, db)
+    row = (
+        db.query(EOObservation)
+        .filter(EOObservation.id == observation_id, EOObservation.parcel_id == parcel.id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Earth Observation record not found.")
+    return serialize_observation(row)
 
 @router.get("/system/llm-status", tags=["System"])
 def llm_status(current_user: User = Depends(get_current_user)):

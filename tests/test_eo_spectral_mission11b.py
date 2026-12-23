@@ -345,7 +345,12 @@ def test_eo_status_endpoint_auth_and_honesty():
     assert body["provenance"]["status"] == "UNAVAILABLE"
     assert {i["name"] for i in body["supported_indices"]} == {"NDVI", "NDMI", "NDWI", "EVI"}
     assert len(body["scl_policy"]["classes"]) == 12
-    # Must never leak secrets or tokens
+    # Must never leak secret fields, tokens, or API keys
+    keys_lower = {k.lower() for k in body.keys()}
+    assert "client_secret" not in keys_lower
+    assert "access_token" not in keys_lower
+    assert "api_key" not in keys_lower
     raw = res.text.lower()
-    assert "client_secret" not in raw
-    assert "api_key" not in raw
+    assert "bearer " not in raw
+    assert '"api_key"' not in raw
+    assert '"client_secret"' not in raw

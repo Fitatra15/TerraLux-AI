@@ -54,7 +54,8 @@ def test_alembic_baseline_upgrade_and_downgrade_on_temp_sqlite(tmp_path):
     assert "users" in tables
     assert "parcel_photos" in tables
     assert "resilience_passports" in tables
-    assert len(tables - {"alembic_version"}) == 27
+    assert "eo_observations" in tables
+    assert len(tables - {"alembic_version"}) == 28
 
     parcel_indexes = {idx["name"] for idx in inspector.get_indexes("parcels")}
     assert "ix_parcels_user_id" in parcel_indexes
@@ -89,7 +90,7 @@ def test_alembic_stamp_and_idempotent_upgrade_on_temp_copy_of_terralux_db(tmp_pa
         assert conn.execute("SELECT COUNT(*) FROM parcels").fetchone()[0] == 275
         assert conn.execute("SELECT COUNT(*) FROM parcels WHERE user_id IS NULL").fetchone()[0] == 275
         rev = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert rev == "0004_parcel_geometry_geojson"
+        assert rev == "0005_eo_observations"
     finally:
         conn.close()
 

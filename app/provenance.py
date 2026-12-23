@@ -232,14 +232,17 @@ def build_module_provenance_catalog() -> Dict[str, Dict[str, Any]]:
             model_or_method_version="eo-indices-v1.0.0",
         ),
         "eo_sentinel2_acquisition": build_provenance(
-            source="Copernicus Data Space Ecosystem (CDSE) — not yet connected",
+            source="Copernicus Data Space Ecosystem (CDSE STAC v1 + Process API)",
             status=DataStatus.UNAVAILABLE,
-            method="sentinel2_l2a_stac_process_api_planned",
-            resolution="10 m / 20 m (planned)",
-            geographic_coverage="Luxembourg and Diana region (planned)",
-            uncertainty="CDSE connector and OAuth2 credentials are not implemented in Mission 1.1-B.",
-            limitations=["Planned for Mission 1.1-C; never presents synthetic data as satellite observations."],
-            model_or_method_version="pending",
+            method="stac_discovery_public_plus_oauth2_process_api",
+            resolution="10 m (B02/B03/B04/B08) / 20 m native (B11/SCL)",
+            geographic_coverage="Global (Luxembourg and Diana region)",
+            uncertainty="Public STAC scene discovery is live; band acquisition requires Copernicus CDSE OAuth2 credentials.",
+            limitations=[
+                "Never marks a STAC metadata hit as an acquired or processed observation.",
+                "Durable raster preview storage requires S3/MinIO (Mission 0.4); only scalar metrics are persisted in DB.",
+            ],
+            model_or_method_version="cdse-s2l2a-v1.0.0",
         ),
     }
     return {k: v.model_dump() for k, v in catalog.items()}

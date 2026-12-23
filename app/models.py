@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Text, Numeric, Float, Integer, Boolean,
-    DateTime, Date, ForeignKey, JSON
+    DateTime, Date, ForeignKey, JSON, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from app.db import Base
@@ -447,3 +447,62 @@ class Locality(Base):
     country = Column(String(10), default="LUX", nullable=True, index=True)
 
     commune = relationship("Commune", back_populates="localities")
+
+
+# =====================================================================
+# Mission 1.1-C: Earth Observation Scalar Metadata & Provenance
+# =====================================================================
+
+class EOObservation(Base):
+    """
+    Stores scalar parcel-level satellite observation statistics and scientific provenance.
+    Raw raster bands/archives are NOT stored inside relational rows; durable previews/COGs
+    belong in persistent object storage (S3/MinIO) once provisioned (Mission 0.4).
+    """
+    __tablename__ = "eo_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "parcel_id", "scene_id", "index_name",
+            name="uq_eo_observations_parcel_scene_index",
+        ),
+    )
+
+    id = IdColumn()
+    parcel_id = Column(String(36), ForeignKey("parcels.id"), nullable=False, index=True)
+    provider = Column(String(80), nullable=False, default="Copernicus Data Space Ecosystem")
+    collection = Column(String(50), nullable=False, default="sentinel-2-l2a")
+    sensor = Column(String(80), nullable=True)
+    scene_id = Column(String(180), nullable=False, index=True)
+    product_id = Column(String(255), nullable=True)
+    processing_baseline = Column(String(32), nullable=True)
+    acquired_at = Column(DateTime, nullable=False, index=True)
+    processed_at = Column(DateTime, default=_utcnow_naive, nullable=False)
+    index_name = Column(String(20), nullable=False, index=True)  # NDVI | NDMI | NDWI | EVI
+    formula = Column(String(160), nullable=False)
+    engine_version = Column(String(40), nullable=False)
+    scl_policy_version = Column(String(40), nullable=False)
+    resolution_m = Column(Integer, nullable=False, default=10)
+    resampling_method = Column(String(40), nullable=True)
+    harmonized_values = Column(Boolean, nullable=False, default=True)
+    data_status = Column(String(20), nullable=False, default="UNAVAILABLE")  # REAL | SIMULATED | UNAVAILABLE
+    quality_status = Column(String(20), nullable=False, default="UNAVAILABLE")  # VALID | LOW_COVERAGE | UNAVAILABLE | INVALID_INPUT
+    scene_cloud_cover_pct = Column(Float, nullable=True)  # Tile-level cloud cover from STAC metadata
+    parcel_cloud_shadow_ratio = Column(Float, nullable=True)  # Parcel-level cloud+shadow ratio from SCL
+    valid_pixel_ratio = Column(Float, nullable=True)
+    total_pixels = Column(Integer, nullable=False, default=0)
+    valid_pixels = Column(Integer, nullable=False, default=0)
+    invalid_pixels = Column(Integer, nullable=False, default=0)
+    mean_val = Column(Float, nullable=True)
+    median_val = Column(Float, nullable=True)
+    std_val = Column(Float, nullable=True)
+    min_val = Column(Float, nullable=True)
+    max_val = Column(Float, nullable=True)
+    p10_val = Column(Float, nullable=True)
+    p90_val = Column(Float, nullable=True)
+    change_detection_eligible = Column(Boolean, nullable=False, default=False)
+    geometry_hash = Column(String(64), nullable=True)
+    mask_policy = Column(String(32), nullable=True)
+    preview_storage_key = Column(String(255), nullable=True)  # Future S3/MinIO key
+    provenance_json = Column(JSON, nullable=True)
+
+    parcel = relationship("Parcel")

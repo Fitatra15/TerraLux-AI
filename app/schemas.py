@@ -66,6 +66,14 @@ class ParcelGeometryOut(BaseModel):
     limitations: List[str] = Field(default_factory=list)
     provenance: Optional[Dict[str, Any]] = None
 
+class EOAcquisitionRequest(BaseModel):
+    scene_id: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    max_cloud_cover_pct: float = Field(default=60.0, ge=0.0, le=100.0)
+    indices: List[str] = Field(default_factory=lambda: ["NDVI", "NDMI", "NDWI", "EVI"])
+    force_refresh: bool = False
+
 class ParcelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
