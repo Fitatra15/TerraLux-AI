@@ -91,6 +91,50 @@ os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 def health():
     return HealthResponse(status="ok", version=settings.VERSION)
 
+@router.get("/eo/status", tags=["Earth Observation"])
+def eo_status(current_user: User = Depends(get_current_user)):
+    """
+    Authenticated Earth Observation readiness endpoint (Mission 1.1-B).
+    Reports implemented spectral-engine capabilities and honestly discloses that
+    live Copernicus CDSE / Sentinel-2 acquisition is not yet connected (Mission 1.1-C).
+    Never exposes credentials or internal secrets.
+    """
+    from app.eo import (
+        ENGINE_VERSION,
+        MAX_RASTER_PIXELS,
+        describe_scl_policy,
+        list_supported_indices,
+    )
+    from app.provenance import DataStatus, build_provenance
+
+    prov = build_provenance(
+        source="TerraLux EO Spectral Engine (offline computation only)",
+        status=DataStatus.UNAVAILABLE,
+        method="readiness_check_no_external_satellite_connector",
+        resolution="10 m (B02/B03/B04/B08) / 20 m native (B11/SCL)",
+        geographic_coverage="Validated EPSG:4326 parcel polygons",
+        uncertainty="External Sentinel-2 acquisition (CDSE) is not implemented in Mission 1.1-B.",
+        limitations=[
+            "Spectral indices engine is ready for offline/synthetic validation (SIMULATED) and future real L2A inputs.",
+            "No live satellite scenes, NDVI maps, or historical time-series are fetched yet.",
+        ],
+        model_or_method_version=ENGINE_VERSION,
+    )
+    return {
+        "spectral_engine_ready": True,
+        "engine_version": ENGINE_VERSION,
+        "max_raster_pixels": MAX_RASTER_PIXELS,
+        "satellite_acquisition_connected": False,
+        "acquisition_status": "UNAVAILABLE",
+        "supported_indices": list_supported_indices(),
+        "scl_policy": describe_scl_policy(),
+        "message": (
+            "Spectral indices and SCL quality engine ready for offline computation. "
+            "Live Sentinel-2 acquisition via Copernicus CDSE is not yet connected (planned for Mission 1.1-C)."
+        ),
+        "provenance": prov.model_dump(),
+    }
+
 @router.get("/system/llm-status", tags=["System"])
 def llm_status(current_user: User = Depends(get_current_user)):
     """

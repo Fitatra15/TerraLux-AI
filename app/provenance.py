@@ -218,6 +218,29 @@ def build_module_provenance_catalog() -> Dict[str, Dict[str, Any]]:
             limitations=["Output must always be labeled as a simulation."],
             model_or_method_version="rupture_twin-v1",
         ),
+        "eo_spectral_engine": build_provenance(
+            source="TerraLux pure-NumPy spectral computation engine (offline/synthetic inputs)",
+            status=DataStatus.SIMULATED,
+            method="ndvi_ndmi_ndwi_evi_with_scl_qc_and_geojson_masking",
+            resolution="10 m (B02/B03/B04/B08) / 20 m native (B11/SCL; explicit resampling policy)",
+            geographic_coverage="Validated parcel polygon masks (EPSG:4326)",
+            uncertainty="No real Sentinel-2 observations connected yet; test/reference runs are strictly SIMULATED.",
+            limitations=[
+                "Offline computation foundation only (Mission 1.1-B).",
+                "Operational coverage defaults (20% stats, 60% change detection) are not agronomic health proofs.",
+            ],
+            model_or_method_version="eo-indices-v1.0.0",
+        ),
+        "eo_sentinel2_acquisition": build_provenance(
+            source="Copernicus Data Space Ecosystem (CDSE) — not yet connected",
+            status=DataStatus.UNAVAILABLE,
+            method="sentinel2_l2a_stac_process_api_planned",
+            resolution="10 m / 20 m (planned)",
+            geographic_coverage="Luxembourg and Diana region (planned)",
+            uncertainty="CDSE connector and OAuth2 credentials are not implemented in Mission 1.1-B.",
+            limitations=["Planned for Mission 1.1-C; never presents synthetic data as satellite observations."],
+            model_or_method_version="pending",
+        ),
     }
     return {k: v.model_dump() for k, v in catalog.items()}
 
