@@ -1,0 +1,222 @@
+"""
+TerraLux AI — Unified Data Provenance & Traceability Foundation (Mission 0.6)
+
+Reuses and normalizes existing provenance conventions across the repository
+(`data_mode`, `source`, `data_sources`, `engine_version`, `price_reference_date`,
+`model_info`, `LLMAudit`, `BacktestRun`, `ResiliencePassport`) without introducing
+a duplicate persistence table or breaking existing API payloads.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+
+class DataStatus(str, Enum):
+    """Canonical scientific provenance status across all TerraLux engines."""
+
+    REAL = "REAL"
+    ESTIMATED = "ESTIMATED"
+    SIMULATED = "SIMULATED"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+class ProvenanceRecord(BaseModel):
+    """Structured provenance envelope attachable to any observation, estimate, or output."""
+
+    source: str
+    status: DataStatus
+    acquired_at: Optional[str] = None
+    method: str
+    resolution: Optional[str] = None
+    geographic_coverage: Optional[str] = None
+    uncertainty: Optional[str] = None
+    limitations: List[str] = Field(default_factory=list)
+    model_or_method_version: Optional[str] = None
+    reproducibility: Dict[str, Any] = Field(default_factory=dict)
+
+
+_LEGACY_DATA_MODE_MAP: Dict[str, DataStatus] = {
+    "live": DataStatus.REAL,
+    "observed": DataStatus.REAL,
+    "real": DataStatus.REAL,
+    "field_survey": DataStatus.REAL,
+    "estimate": DataStatus.ESTIMATED,
+    "estimated": DataStatus.ESTIMATED,
+    "reference_catalog": DataStatus.ESTIMATED,
+    "rule-engine-local": DataStatus.ESTIMATED,
+    "rule_based": DataStatus.ESTIMATED,
+    "model_prediction": DataStatus.ESTIMATED,
+    "demo": DataStatus.SIMULATED,
+    "simulated": DataStatus.SIMULATED,
+    "simulation": DataStatus.SIMULATED,
+    "synthetic": DataStatus.SIMULATED,
+    "degraded": DataStatus.UNAVAILABLE,
+    "unavailable": DataStatus.UNAVAILABLE,
+    "missing": DataStatus.UNAVAILABLE,
+    "not_deployed": DataStatus.UNAVAILABLE,
+    "model_unavailable": DataStatus.UNAVAILABLE,
+}
+
+
+def map_legacy_data_mode(data_mode: Optional[str]) -> DataStatus:
+    """Maps legacy TerraLux `data_mode` strings to the canonical DataStatus enum."""
+    if not data_mode:
+        return DataStatus.UNAVAILABLE
+    return _LEGACY_DATA_MODE_MAP.get(data_mode.strip().lower(), DataStatus.UNAVAILABLE)
+
+
+def build_provenance(
+    *,
+    source: str,
+    status: DataStatus,
+    method: str,
+    acquired_at: Optional[str] = None,
+    resolution: Optional[str] = None,
+    geographic_coverage: Optional[str] = None,
+    uncertainty: Optional[str] = None,
+    limitations: Optional[List[str]] = None,
+    model_or_method_version: Optional[str] = None,
+    reproducibility: Optional[Dict[str, Any]] = None,
+    stamp_now: bool = False,
+) -> ProvenanceRecord:
+    """Builds a validated ProvenanceRecord with optional UTC acquisition timestamp."""
+    ts = acquired_at
+    if ts is None and stamp_now:
+        ts = datetime.now(timezone.utc).isoformat()
+    return ProvenanceRecord(
+        source=source,
+        status=status,
+        acquired_at=ts,
+        method=method,
+        resolution=resolution,
+        geographic_coverage=geographic_coverage,
+        uncertainty=uncertainty,
+        limitations=list(limitations or []),
+        model_or_method_version=model_or_method_version,
+        reproducibility=dict(reproducibility or {}),
+    )
+
+
+def build_module_provenance_catalog() -> Dict[str, Dict[str, Any]]:
+    """
+    Canonical provenance matrix for current TerraLux modules.
+    Ensures UI, APIs, and reports never confuse REAL, ESTIMATED, SIMULATED,
+    and UNAVAILABLE outputs.
+    """
+    catalog = {
+        "weather_current_forecast": build_provenance(
+            source="Open-Meteo Forecast API (CC BY 4.0)",
+            status=DataStatus.REAL,
+            method="remote_weather_api_with_16d_cap",
+            resolution="Point coordinate, daily up to 16 days",
+            geographic_coverage="Global (validated for Luxembourg and Diana, Madagascar)",
+            uncertainty="Numerical weather model error increases rapidly beyond day 7; capped at 16 days.",
+            limitations=["Falls back to UNAVAILABLE (degraded mode) when upstream API is unreachable."],
+            model_or_method_version="weather_service-v1",
+        ),
+        "climate_reference_12m": build_provenance(
+            source="NASA POWER Daily Agroclimatology (public domain)",
+            status=DataStatus.REAL,
+            method="satellite_reanalysis_rolling_12m_d_minus_4",
+            resolution="0.5° × 0.625° grid, daily",
+            geographic_coverage="Global",
+            uncertainty="Reanalysis grid cell average; may differ from local microclimates.",
+            limitations=["Baseline comparison only; not a weather forecast."],
+            model_or_method_version="weather_service-v1",
+        ),
+        "soil_profile": build_provenance(
+            source="ISRIC SoilGrids v2.0 (CC BY 4.0)",
+            status=DataStatus.ESTIMATED,
+            method="digital_soil_mapping_multi_depth_0_30cm",
+            resolution="250 m raster grid",
+            geographic_coverage="Global",
+            uncertainty="Model-predicted soil property maps, not lab-tested parcel soil samples.",
+            limitations=["Confirm pH, SOC, and nitrogen with physical laboratory analysis before major amendments."],
+            model_or_method_version="soil_intelligence-v1",
+        ),
+        "crop_recommendations": build_provenance(
+            source="FAO ECOCROP + NASA POWER + ISRIC SoilGrids",
+            status=DataStatus.ESTIMATED,
+            method="weighted_rule_engine",
+            resolution="Parcel level (point coordinates)",
+            geographic_coverage="Luxembourg and Diana region (Madagascar)",
+            uncertainty="Local backtest Top-3 = 91.7% on 24 demo rows; not a statistically validated production guarantee.",
+            limitations=["Trial priority ranking only; never guarantees crop yield."],
+            model_or_method_version="rules-v2",
+        ),
+        "disease_watch": build_provenance(
+            source="Rule-based weather crop watch (NASA POWER 14d)",
+            status=DataStatus.ESTIMATED,
+            method="crop_weather_threshold_rules",
+            resolution="Parcel level, rolling 14-day window",
+            geographic_coverage="Luxembourg and Diana region (Madagascar)",
+            uncertainty="Environmental favorability score, not pathogen detection.",
+            limitations=["Requires field inspection and confirmation by ASTA (LU) or DRAE (MG)."],
+            model_or_method_version="weather_service-v1",
+        ),
+        "leaf_vision_image_qa": build_provenance(
+            source="User-uploaded leaf image (Pillow + NumPy)",
+            status=DataStatus.REAL,
+            method="laplacian_sharpness_exposure_exg_hsv_screening",
+            resolution="Input image native resolution (analyzed up to 512 px)",
+            geographic_coverage="Uploaded parcel photo",
+            uncertainty="Color-tissue ratios are visual heuristics only, not pathogen identification.",
+            limitations=["Does not diagnose diseases."],
+            model_or_method_version="cv-pipeline-0.5.0",
+        ),
+        "leaf_vision_disease_model": build_provenance(
+            source="OnnxLeafModelBackend (not currently deployed)",
+            status=DataStatus.UNAVAILABLE,
+            method="onnx_cpu_image_classification",
+            resolution="224 × 224 px (planned)",
+            geographic_coverage="Pending validated class manifest",
+            uncertainty="No validated weights or held-out field metrics currently deployed.",
+            limitations=["Returns status='model_unavailable' until a verified ONNX model artifact is configured."],
+            model_or_method_version="pending",
+        ),
+        "economics_and_market": build_provenance(
+            source="2025-2026 indicative reference catalog (Statec/ASTA, INSTAT/DRAE)",
+            status=DataStatus.ESTIMATED,
+            method="static_price_band_planning_simulation",
+            resolution="Country/crop level",
+            geographic_coverage="Luxembourg (EUR) and Madagascar (MGA)",
+            uncertainty="Fixed indicative FX rate (EUR_TO_MGA=5000) and wide price bands; excludes taxes, insurance, transport.",
+            limitations=["Not real-time commodity pricing unless a live market feed is integrated."],
+            model_or_method_version="economics-v1",
+        ),
+        "reforestation_biomass": build_provenance(
+            source="Internal ecozone multi-use species catalog",
+            status=DataStatus.ESTIMATED,
+            method="catalog_mean_tco2_ha_yr_times_estimated_area",
+            resolution="Parcel level (12% assumed wooded share)",
+            geographic_coverage="Luxembourg and Diana region (Madagascar)",
+            uncertainty="Indicative planning estimate only.",
+            limitations=["Not certified; carbon credits require a recognized standard (e.g., VCS, Plan Vivo) and external auditor."],
+            model_or_method_version="restoration_service-v1",
+        ),
+        "resilience_passport": build_provenance(
+            source="TerraLux internal 4-pillar scoring engine",
+            status=DataStatus.ESTIMATED,
+            method="weighted_composite_score_with_sha256_integrity_seal",
+            resolution="Parcel level",
+            geographic_coverage="Luxembourg and Diana region (Madagascar)",
+            uncertainty="Internal advisory score band; SHA-256 seal proves document integrity only.",
+            limitations=["Not a bank, insurer, or carbon-registry certification."],
+            model_or_method_version="rules-v2",
+        ),
+        "rupture_simulation": build_provenance(
+            source="Internal spatial stress propagation model",
+            status=DataStatus.SIMULATED,
+            method="haversine_scenario_propagation",
+            resolution="User parcel set",
+            geographic_coverage="User-owned parcels only",
+            uncertainty="Scenario simulation, not a deterministic catastrophe forecast.",
+            limitations=["Output must always be labeled as a simulation."],
+            model_or_method_version="rupture_twin-v1",
+        ),
+    }
+    return {k: v.model_dump() for k, v in catalog.items()}

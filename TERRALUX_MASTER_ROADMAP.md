@@ -1,0 +1,129 @@
+# TerraLux AI — Master Roadmap
+
+> **Strategic Vision:** TerraLux AI is an international agricultural, environmental, and scientific intelligence platform — not merely a farm app with a chatbot.
+>
+> **Guiding Loop:** `OBSERVE → UNDERSTAND → PREDICT → DECIDE → EVALUATE → LEARN`
+>
+> **Language Policy:** Strict English-only across UI, API errors, AI assistant, RAG, recommendations, alerts, reports, and user-facing documentation.
+>
+> **Scientific Honesty Policy:** Every output distinguishes `REAL`, `ESTIMATED`, `SIMULATED`, and `UNAVAILABLE` data.
+
+---
+
+## Phase 0 — Foundations
+
+### 0.1 Technical & Scientific Audit
+- **Status:** `COMPLETED`
+- **Goal:** Identify critical P0 security, persistence, and scientific-honesty risks across the codebase.
+- **Sub-missions:** Static audit of SQLite/Render, auth/IDOR, uploads, simulated leaf diagnosis, JWT/CORS, misleading labels, synthetic data, existing tests.
+- **Dependencies:** None.
+- **Technologies:** Static inspection, pytest audit.
+- **Required Data:** Existing repository source code.
+- **Acceptance Criteria:** P0 matrix documented with file/line references and remediation order.
+- **Tests:** Audit only (no code modifications).
+- **Risks & Limits:** Point-in-time snapshot; re-verified continuously during subsequent missions.
+
+### 0.2 Authentication & JWT/CORS Hardening
+- **Status:** `COMPLETED`
+- **Goal:** Enforce mandatory JWT authentication on private routes and secure production JWT/CORS configuration.
+- **Sub-missions:** Mandatory auth dependencies, `require_parcel_owner`, `require_chat_session_owner`, production JWT secret enforcement (≥ 32 chars, no defaults), CORS wildcard+credentials rejection.
+- **Dependencies:** 0.1.
+- **Technologies:** FastAPI, `bcrypt`, `python-jose`, Pydantic Settings.
+- **Required Data:** User credentials (salted bcrypt hashes).
+- **Acceptance Criteria:** HTTP 401 on anonymous access to private routes; weak/default production JWT rejected; wildcard CORS with credentials rejected.
+- **Tests:** `tests/test_security_auth_idor.py` (9/9 passing).
+- **Risks & Limits:** Live Render dashboard must retain a strong `JWT_SECRET` and `ENVIRONMENT=production`; previously exposed Groq preview key should be rotated.
+
+### 0.2.2 Multi-Tenant Isolation & Authorization
+- **Status:** `COMPLETED`
+- **Goal:** Eliminate all cross-user data leaks and hardcoded frontend fallbacks.
+- **Sub-missions:** Isolate `/restoration/plan`, `/rupture/*`, `dynamic_engine.py`, force `role="farmer"` on public registration, safe physical photo deletion on chat-initiated parcel deletion, remove hardcoded demo UUIDs/passports.
+- **Dependencies:** 0.2.
+- **Technologies:** FastAPI, SQLAlchemy, React.
+- **Required Data:** Multi-user parcel fixtures.
+- **Acceptance Criteria:** Zero cross-user access; privileged roles blocked on public signup; no fake AAA fallbacks on API errors.
+- **Tests:** `tests/test_mission_022_isolation.py` (6/6 passing), `tests/test_weather_phase1.py` ownership test passing.
+- **Risks & Limits:** Institutional/admin cross-parcel views require a separately implemented admin provisioning workflow.
+
+### 0.3 Image Upload & Download Security
+- **Status:** `COMPLETED`
+- **Goal:** Harden all photo upload/download paths against malicious files, traversal, bombs, and EXIF leaks.
+- **Sub-missions:** Chunked size limit (10 MB), Pillow signature/decode validation, pixel limit (25 MP), server-generated filenames, high-quality re-encoding with EXIF stripping, `safe_path_within` containment, authenticated React image fetching.
+- **Dependencies:** 0.2.2.
+- **Technologies:** Pillow, FastAPI, `AuthenticatedImage.jsx`.
+- **Required Data:** Valid JPEG/PNG/WEBP test images and adversarial fixtures.
+- **Acceptance Criteria:** Invalid/oversized/traversal/pixel-bomb uploads rejected; EXIF GPS stripped; downloads enforce owner auth and `nosniff`.
+- **Tests:** `tests/test_upload_security.py` (10/10 passing).
+- **Risks & Limits:** HEIC format unsupported; antivirus scanning recommended before large-scale public onboarding.
+
+### 0.4 Infrastructure, Persistence & Reconciliation
+- **Status:** `IN PROGRESS` *(code reconciled, delivered to `origin/main`, SQLite copy migrations verified; live PostgreSQL & durable object storage pending)*
+- **Goal:** Establish reliable persistence, versioned Alembic migrations, `StorageBackend` abstraction, and reconciled Git baseline.
+- **Sub-missions:** SHA-256 backups, Alembic baseline `0001 → 0002`, `0003` held in `pending/`, `LocalStorageBackend` + S3 interface, `scripts/migrate_sqlite_to_postgres.py`, Git worktree reconciliation, English-only cleanup, Render baseline deployment (`8a91e9d`).
+- **Dependencies:** 0.2, 0.2.2, 0.3.
+- **Technologies:** SQLAlchemy, Alembic, Docker, Render, PostgreSQL (target), S3/MinIO (target).
+- **Required Data:** Legacy `terralux.db` (275 ownerless parcels, 7 broken FK orphans preserved).
+- **Acceptance Criteria:** Migration `0001 → 0002` preserves all 27 tables and 275 parcels; live Render health/auth verified; PostgreSQL target + durable S3 verified before production onboarding.
+- **Tests:** `tests/test_mission_04_persistence.py` (passing; 2 live-DB tests verified separately on temp copy), live smoke tests on Render.
+- **Risks & Limits:** Render free tier currently uses ephemeral SQLite and local disk; live PostgreSQL server connection has not yet been tested; `0003` (`user_id NOT NULL`) stays pending until legacy parcel governance is approved.
+
+### 0.5 Computer Vision Plant Disease Diagnosis
+- **Status:** `IN PROGRESS` *(honest CV quality pipeline, pluggable ONNX backend, dataset auditor, training/export pipeline, and UI deployed at `99d7672`/`28b702c`; trained validated model artifact pending)*
+- **Goal:** Replace simulated leaf diagnosis with a genuine, reproducible, scientifically validated computer vision pipeline.
+- **Sub-missions:**
+  - Audit existing simulated pipeline — `COMPLETED`.
+  - Real Pillow/NumPy image QA (resolution, Laplacian blur, exposure, ExG/HSV foliage screening) — `COMPLETED`.
+  - Pluggable `OnnxLeafModelBackend` with confidence gating & honest `model_unavailable` state — `COMPLETED`.
+  - Remove simulated `except` fallback & false `"DINOv2"` / `"Confirmed Final Diagnosis"` UI claims — `COMPLETED`.
+  - Dataset license audit (`PlantDoc` CC BY 4.0, `PlantVillage` CC BY-NC-SA 4.0, `Cassava` competition rules) — `COMPLETED`.
+  - Dataset auditor & leakage-free splitter (`scripts/audit_leaf_dataset.py`) — `COMPLETED`.
+  - Reproducible MobileNetV3-Small training/metrics/ONNX export CLI (`scripts/train_leaf_model.py`) — `COMPLETED`.
+  - Acquire/clean commercial-safe field dataset, train, evaluate held-out field metrics (macro-F1, precision, recall, confusion matrix), export ONNX (`< 25 MB`), deploy with `onnxruntime` — `NOT STARTED`.
+- **Dependencies:** 0.3, 0.4.
+- **Technologies:** Pillow, NumPy, PyTorch/torchvision (training environment), ONNX + `onnxruntime` CPU (serving).
+- **Required Data:** PlantDoc (CC BY 4.0) + verified CC BY 4.0 rice/crop field datasets + agronomist-verified Luxembourg/Madagascar photos.
+- **Acceptance Criteria:** Zero fabricated predictions; leak-free split verified; held-out field macro-F1/precision/recall/confusion matrix documented in manifest; ONNX size `< 25 MB`; live authenticated inference verified.
+- **Tests:** `tests/test_leaf_diagnosis_mission05.py`, `tests/test_context_fusion.py`, `tests/test_leaf_dataset_audit.py`.
+- **Risks & Limits:** Domain gap between lab images (PlantVillage) and real field photos; Render 512 MB RAM budget requires compact quantized/small CNN (`MobileNetV3-Small`).
+
+### 0.6 Data Provenance & Traceability
+- **Status:** `IN PROGRESS` *(audit complete, specification written, reusable `app/provenance.py` foundation implemented; API envelope roll-out & `/api/system/provenance` endpoint pending)*
+- **Goal:** Establish a single cross-cutting provenance and traceability contract across every data source, estimate, AI output, and simulation.
+- **Sub-missions:**
+  - Audit existing `source`, `data_mode`, `engine_version`, `data_sources`, `model_info` fields — `COMPLETED`.
+  - Unified `DataStatus` (`REAL`/`ESTIMATED`/`SIMULATED`/`UNAVAILABLE`) + `ProvenanceRecord` + `build_module_provenance_catalog()` — `COMPLETED`.
+  - Attach `provenance` metadata consistently to core API responses and expose read-only catalog endpoint — `NOT STARTED`.
+  - Add UI provenance badges distinguishing real observations, estimates, simulations, and unavailable data — `NOT STARTED`.
+- **Dependencies:** 0.4, 0.5.
+- **Technologies:** Pydantic v2, FastAPI, React.
+- **Required Data:** Existing module metadata & upstream API headers.
+- **Acceptance Criteria:** Every domain maps cleanly to `DataStatus`; zero estimates/simulations labeled `REAL`; backward compatibility preserved.
+- **Tests:** `tests/test_provenance_foundation.py` (foundation passing); integration tests planned in next increment.
+- **Risks & Limits:** Must avoid breaking existing API clients or duplicating existing DB columns.
+
+---
+
+## Phase 1 — Agricultural, Scientific & Environmental Intelligence (Strategic Objectives)
+
+> These modules define the target modular architecture. Do **not** begin all of them simultaneously; each starts only after Phase 0 prerequisites and explicit scoping.
+
+| Module | Status | Goal | Key Dependencies | Planned Tech & Data |
+|---|---|---|---|---|
+| **1.1 Earth Observation Intelligence** | `NOT STARTED` | Real parcel polygons, Sentinel-2 optical (NDVI/NDWI/EVI) & Sentinel-1 radar, cloud filtering, temporal change detection | 0.4, 0.6 | Copernicus/CDSE API, GeoTIFF/rasterio, PostGIS polygons |
+| **1.2 Agricultural Intelligence** | `NOT STARTED` | Contextual crop/rotation/amendment engine combining parcel geometry, soil, weather, observations, satellite indices, and history | 0.6, 1.1, 1.3 | Weighted agronomic models + explainable rules + field trials |
+| **1.3 Climate Intelligence** | `NOT STARTED` | Enhanced Open-Meteo & NASA POWER historical/seasonal anomaly tracking, frost/drought/cyclone alerts with clear horizon limits | 0.6 | Open-Meteo, NASA POWER, NOAA IBTrACS |
+| **1.4 Market Intelligence** | `NOT STARTED` | Verified regional commodity prices, input cost tracking, FX updates, volatility bands with source & timestamp | 0.6 | Official market feeds (Statec/ASTA, INSTAT/DRAE, FAO GIEWS) |
+| **1.5 RAG & Research Intelligence** | `NOT STARTED` | Grounded retrieval over peer-reviewed agronomic docs, official guides, and verified web sources with citations (strict English output) | 0.6 | Vector/BM25 retrieval, citation checker, Tavily (optional) |
+| **1.6 Multi-Agent Intelligence** | `NOT STARTED` | Central orchestrator coordinating specialized Earth/Soil/Climate/Market/Vision/RAG agents sharing traceable `ProvenanceRecord` payloads | 0.5, 0.6, 1.1–1.5 | Structured tool-calling, `LLMAudit`, strict guardrails |
+| **1.7 Digital Twin** | `NOT STARTED` | Living parcel twin linking polygon, history, soil, climate, satellite timeseries, decisions, outcomes, and scenario comparison | 1.1–1.4, 0.6 | Time-series store, transparent scenario assumptions |
+| **1.8 Environmental Intelligence** | `NOT STARTED` | Multi-use reforestation tracking, ecological suitability, water/erosion/biodiversity indicators, auditable biomass estimates | 0.6, 1.1, 1.3 | Remote sensing land cover, verified species catalogs |
+| **1.9 Research & Development** | `NOT STARTED` | Internal benchmarking, field pilot evaluation (`OBSERVE → EVALUATE → LEARN`), reproducible ML/agronomic experimentation | 0.5, 0.6, 1.1–1.8 | Real field ground-truth, confusion matrices, ablation reports |
+
+---
+
+## Target Modular Architecture Principles
+
+- Preserve strict separation between **ingestion/observation**, **analytics/engines**, **orchestration (AI Core)**, **provenance/audit**, and **presentation (React SPA)**.
+- Share `ProvenanceRecord` across all engines so agents, UI, PDFs, and backtests reason over traceable data quality.
+- Maintain historical memory of observations, recommendations, decisions, and measured outcomes (privacy-isolated per user).
+- Keep continuous delivery strictly gated: `IMPLEMENT → TEST → FIX → COMMIT → PUSH → DEPLOY → VERIFY`.
