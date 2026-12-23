@@ -15,7 +15,7 @@ function LegalLayout({ icon: Icon, title, subtitle, children }) {
             <span>{subtitle}</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-serif text-white">{title}</h1>
-          <p className="text-xs font-mono text-slate-500">Version initiale — à relire avec le responsable légal avant exploitation commerciale.</p>
+          <p className="text-xs font-mono text-slate-500">Initial draft — to be reviewed by legal counsel before commercial operation.</p>
         </div>
         <div className="space-y-6 text-sm text-slate-300 leading-relaxed">{children}</div>
       </div>
@@ -32,24 +32,24 @@ function P({ children }) {
 
 export function PrivacyPage() {
   return (
-    <LegalLayout icon={ShieldCheck} title="Privacy Policy / Politique de confidentialité" subtitle="GDPR Art. 13–14 • Données personnelles">
-      <H>1. Data controller / Responsable du traitement</H>
+    <LegalLayout icon={ShieldCheck} title="Privacy Policy" subtitle="GDPR Art. 13–14 • Personal Data">
+      <H>1. Data Controller</H>
       <P>
         The platform administrator (the account owner of this deployment) acts as data controller.
         Contact the administrator through the deployment owner channel to exercise your rights
         (access, rectification, deletion, export, restriction).
       </P>
 
-      <H>2. Data collected / Données collectées</H>
+      <H>2. Data Collected</H>
       <ul className="list-disc pl-5 space-y-1">
         <li>Account data: email address and a salted-hashed password (plain-text passwords are never stored).</li>
         <li>Farm data: parcel names, GPS coordinates and boundaries, area, soil profiles and measurements.</li>
-        <li>Uploaded files: leaf and soil photos used for diagnostic suggestions; they are kept in the configured upload storage.</li>
+        <li>Uploaded files: leaf and soil photos used for image quality screening and field tracking; EXIF metadata is stripped during upload sanitization.</li>
         <li>Assistant history: messages exchanged with the agronomic assistant, linked to your account or parcel.</li>
         <li>Audit records: passport hash seals and compliance ledger entries used for integrity checks.</li>
       </ul>
 
-      <H>3. External data sources / Sources externes</H>
+      <H>3. External Data Sources</H>
       <P>
         Agronomic references come from public sources: NASA POWER climate grids, ISRIC SoilGrids,
         Open-Meteo weather services, FAO ECOCROP crop descriptions and NOAA IBTrACS event history.
@@ -57,14 +57,14 @@ export function PrivacyPage() {
         may contain parcel coordinates and the question text; no biometric or payment data is sent.
       </P>
 
-      <H>4. Purpose / Finalité</H>
+      <H>4. Purpose</H>
       <P>
         Soil and climate suitability analysis, crop recommendations, disease-risk hints, weather
         alerts and the internal resilience passport. No advertising profiling and no third-party
         commercial trackers are embedded in this build.
       </P>
 
-      <H>5. Retention and rights / Durée et droits</H>
+      <H>5. Retention and Rights</H>
       <P>
         Data is kept while the account or parcel is active; users may request deletion of their
         account, photos and parcel records. Passport integrity hashes may remain as short attestations
@@ -72,7 +72,7 @@ export function PrivacyPage() {
         access, correction, deletion or restriction of your personal data.
       </P>
 
-      <H>6. Important limitation / Limitation importante</H>
+      <H>6. Important Limitation</H>
       <P>
         Scores and grades displayed by TerraLux are internal advisory estimates. They are not
         certifications by a bank, insurer, carbon registry or public authority unless that third
@@ -84,15 +84,15 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <LegalLayout icon={FileText} title="Terms of Use / Conditions d'utilisation" subtitle="Advisory platform • No certification">
-      <H>1. Purpose / Objet</H>
+    <LegalLayout icon={FileText} title="Terms of Use" subtitle="Advisory platform • No certification">
+      <H>1. Purpose</H>
       <P>
         TerraLux AI is a decision-support tool for farmers, extension services and project designers
         in Luxembourg and the Diana region (Madagascar). It combines public climate and soil data
         with rule-based agronomic reasoning and optional generative-language assistance.
       </P>
 
-      <H>2. Advisory nature / Carte consultatif</H>
+      <H>2. Advisory Nature</H>
       <P>
         Recommendations, economic estimates, disease-risk levels and passport grades are decision
         aids only. They do not replace a qualified agronomist, a credit committee, an insurance
@@ -100,20 +100,20 @@ export function TermsPage() {
         financial, legal or certification commitment.
       </P>
 
-      <H>3. User responsibilities / Responsabilités</H>
+      <H>3. User Responsibilities</H>
       <P>
         Users must supply accurate parcel boundaries and photos, keep credentials secure, and not
         upload documents belonging to third parties without consent. Uploaded images must not
         identify private individuals unnecessarily.
       </P>
 
-      <H>4. Public third-party data / Données publiques tierces</H>
+      <H>4. Public Third-Party Data</H>
       <P>
         Weather, climate, soil and crop references are derived from NASA, ISRIC, Open-Meteo, FAO and
         NOAA public services; their reuse remains subject to the attribution terms of those services.
       </P>
 
-      <H>5. Availability and liability / Disponibilité</H>
+      <H>5. Availability and Liability</H>
       <P>
         The service is provided “as is” with best-effort uptime. Forecasts beyond roughly 16 days are
         scenario or climatology-based, not deterministic predictions. The platform cannot be held
@@ -121,9 +121,9 @@ export function TermsPage() {
         remain decisive.
       </P>
 
-      <H>6. Changes / Évolutions</H>
+      <H>6. Changes</H>
       <P>
-        These terms may be updated when new modules (photos diagnosis, reforestation plans, tourism
+        These terms may be updated when new modules (plant vision model, reforestation plans, tourism
         layer) are activated; the version date on this page should be checked regularly.
       </P>
     </LegalLayout>

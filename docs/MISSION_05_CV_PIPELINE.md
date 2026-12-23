@@ -39,10 +39,16 @@ Implemented in `app/leaf_diagnosis.py`, `app/context_fusion.py`, `app/main.py`, 
 
 No unverified labels or synthetic images may be used to train or claim a validated model.
 
-Recommended public datasets to evaluate (verify licenses before commercial use):
-- **PlantVillage** (CC0 / public domain variants) — laboratory images, strong baseline but **domain gap vs. real field photos**.
-- **PlantDoc** (CC BY 4.0) — real-world field images covering blight, rust, mosaic, and healthy leaves.
-- **Crop-specific field datasets** for Madagascar/Luxembourg priority crops (rice blast, cassava mosaic CMD, potato late/early blight, wheat Septoria/yellow rust) collected with agronomist verification (ASTA / DRAE).
+Recommended public datasets evaluated (verified licenses, December 2026):
+
+| Dataset | Verified License | Commercial Use | Image Domain & Priority Coverage |
+|---|---|---|---|
+| **PlantDoc** (`pratikkayal/PlantDoc-Dataset`) | **CC BY 4.0** | Allowed with attribution | ~2,598 **real-world field images**, 13 species / 27 classes incl. **Potato Early/Late Blight, Rice Leaf/Neck Blast, Tomato Late/Early Blight/Septoria, Corn Rust/Blight** |
+| **Rice Leaf Disease (Mendeley Data)** | Typically **CC BY 4.0** *(verify exact repository card)* | Allowed with attribution | Rice blast and related foliar rice diseases |
+| **PlantVillage** (official GitHub/original release) | **CC BY-NC-SA 4.0** | **Non-commercial only** *(beware mislabeled Kaggle mirrors)* | Controlled laboratory images; baseline pre-training/benchmark only, strong domain gap vs. real field photos |
+| **Cassava Leaf Disease (Kaggle / Makerere AI Lab & NaCRRI)** | **Kaggle Competition Rules** | **Non-commercial / research only** *(verify host permission)* | Real-world field images for CMD / cassava diseases |
+
+**Recommended Mission 0.5 training choice**: Start commercial-safe with **PlantDoc (CC BY 4.0)** + verified **CC BY 4.0** Mendeley rice/field datasets; reserve PlantVillage (**CC BY-NC-SA 4.0**) and Kaggle Cassava (**competition rules**) strictly for non-commercial academic benchmarking unless written commercial permission is obtained. Add agronomist-verified field photos (ASTA / DRAE) before claiming production accuracy in Luxembourg or Madagascar.
 
 Required training & evaluation protocol before setting `LEAF_MODEL_PATH`:
 1. Deduplicate near-identical images to prevent train/validation/test leakage.
