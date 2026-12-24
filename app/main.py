@@ -2,12 +2,12 @@ import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import datetime, date
 
 logger = logging.getLogger("terralux.main")
 
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Query
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Query, Body
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -1298,6 +1298,29 @@ def get_chat_session(
 ):
     """Return the full conversation history of a session owned by the user."""
     return require_chat_session_owner(session_id, current_user, db)
+
+# -------------------------------------------------------------
+# Mission 1.5 — RAG & Research Intelligence
+# -------------------------------------------------------------
+@router.post("/rag/ask", tags=["RAG"])
+def rag_ask(
+    payload: Dict[str, Any] = Body(...),
+    current_user: User = Depends(get_current_user),
+):
+    """Verified-citation RAG answer over the curated English knowledge corpus."""
+    from app.rag.service import answer_question
+    question = str(payload.get("question") or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Question must not be empty.")
+    top_k = int(payload.get("top_k", 5))
+    include_web = bool(payload.get("include_web", False))
+    return answer_question(question, top_k=top_k, include_web=include_web)
+
+
+@router.get("/rag/status", tags=["RAG"])
+def rag_status(current_user: User = Depends(get_current_user)):
+    from app.rag.service import rag_status
+    return rag_status()
 
 # -------------------------------------------------------------
 # 10. Crop Details (Fiche Plante)
