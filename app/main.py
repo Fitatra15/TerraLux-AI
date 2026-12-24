@@ -1039,6 +1039,73 @@ def parcel_soil(
     from app.soil_intelligence import get_soil_profile
     return get_soil_profile(parcel.id, db)
 
+@router.get("/parcels/{id}/agronomy/v3", tags=["Agronomy"])
+def parcel_agronomy_v3(
+    id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Mission 1.2: rules-v3 explainable recommendation with per-component provenance
+    (soil, climate, rotation, observed EO vigor). Unavailable components are excluded
+    from the weighted score, never silently imputed.
+    """
+    parcel = require_parcel_owner(id, current_user, db)
+    from app.agronomy_service import recommend_crops_v3
+    return recommend_crops_v3(parcel, db)
+
+@router.get("/parcels/{id}/rotation", tags=["Agronomy"])
+def parcel_rotation_plan(
+    id: str,
+    seasons: int = Query(3, ge=1, le=6),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Mission 1.2: ESTIMATED crop-family break rotation planner for an owned parcel."""
+    parcel = require_parcel_owner(id, current_user, db)
+    from app.agronomy_service import plan_rotation
+    return plan_rotation(parcel, db, seasons=seasons)
+
+@router.post("/parcels/{id}/soilgrids/refresh", tags=["Agronomy"])
+def parcel_soilgrids_refresh(
+    id: str,
+    force_refresh: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Mission 1.2: explicit live ISRIC SoilGrids v2 fetch for the parcel centroid.
+    Writes a REAL SoilProfile row only when the upstream API responds successfully;
+    failure returns data_status=UNAVAILABLE without overwriting existing records.
+    """
+    parcel = require_parcel_owner(id, current_user, db)
+    from app.soilgrids_client import fetch_soilgrids_point, topsoil_summary
+    from app.models import SoilProfile
+
+    payload = fetch_soilgrids_point(
+        parcel.latitude, parcel.longitude, force_refresh=force_refresh
+    )
+    if payload.get("data_status") == "REAL":
+        summary = topsoil_summary(payload)
+        vals = summary["values"]
+        row = (
+            db.query(SoilProfile)
+            .filter(SoilProfile.parcel_id == parcel.id, SoilProfile.depth_cm == "0-5")
+            .first()
+        )
+        if row is None:
+            row = SoilProfile(parcel_id=parcel.id, depth_cm="0-5")
+            db.add(row)
+        for field in ("soc", "nitrogen", "cec", "ph", "clay", "sand", "silt"):
+            if vals.get(field) is not None:
+                setattr(row, field, vals[field])
+        row.source = "soilgrids_api"
+        row.uncertainty = 0.20  # digital soil-mapping raster uncertainty marker
+        db.commit()
+        db.refresh(row)
+        payload["persisted_profile_id"] = str(row.id)
+    return payload
+
 # -------------------------------------------------------------
 # 7. Disease Risks
 # -------------------------------------------------------------
