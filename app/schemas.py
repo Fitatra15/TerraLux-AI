@@ -130,6 +130,7 @@ class RecommendationReason(BaseModel):
 class CropRecommendationItem(BaseModel):
     plant_id: str
     name: str
+    plant_name_fr: Optional[str] = None
     scientific_name: Optional[str] = None
     score: float
     reasons: RecommendationReason
@@ -140,7 +141,7 @@ class CropRecommendationItem(BaseModel):
     gross_revenue_mga: Optional[float] = None
     input_cost_eur: Optional[float] = None
     net_margin_eur: Optional[float] = None
-    market_risk: Optional[str] = "Faible" # Faible, Moyen, Élevé
+    market_risk: Optional[str] = "Low"  # Low, Medium, High
     market_risk_justification: Optional[str] = None
 
 class CropEconomicItem(BaseModel):

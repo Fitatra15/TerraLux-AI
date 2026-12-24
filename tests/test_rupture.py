@@ -72,7 +72,7 @@ def test_simulate_cyclone_madagascar_diana():
         assert res["summary"]["total_parcels"] >= 1
         assert "countermeasures" in res
         # Vérification des contre-mesures spécifiques aux inondations/cyclones
-        assert any("fossés" in c or "agroforest" in c or "vétiver" in c for c in res["countermeasures"])
+        assert any("ditch" in c.lower() or "agroforestry" in c.lower() or "vetiver" in c.lower() for c in res["countermeasures"])
     finally:
         db.close()
 

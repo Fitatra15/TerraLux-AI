@@ -6,9 +6,12 @@ Système expert agronomique :
 3. Génération explicite de justifications scientifiques avec valeurs numériques et plages de référence
 4. Top 3 des cultures recommandées persisté dans la table recommendations
 """
+import logging
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 from app.models import (
     Parcel, Plant, PlantCountry, SoilProfile, Observation,
     CropHistory, Recommendation
@@ -16,7 +19,7 @@ from app.models import (
 from app.schemas import CropRecommendationItem, RecommendationReason
 from app.config import settings
 from app.realtime_weather import get_realtime_weather_open_meteo
-from app.economics import get_crop_economic_data, EUR_TO_MGA
+from app.economics import get_crop_economic_data, EUR_TO_MGA, _crop_label
 
 def calculate_climate_score(plant: Plant, mean_temp: float, annual_rain: float) -> tuple[float, list[str], list[str]]:
     """
@@ -36,15 +39,15 @@ def calculate_climate_score(plant: Plant, mean_temp: float, annual_rain: float) 
         # Score entre 90 et 100 selon proximité du centre optimal
         proximity = 1.0 - (abs(mean_temp - t_opt) / t_span)
         temp_score = 90.0 + 10.0 * max(0.0, min(1.0, proximity))
-        positives.append(f"Température moyenne {mean_temp:.1f}°C dans l'optimum ({t_min:.1f}-{t_max:.1f}°C)")
+        positives.append(f"Mean temperature {mean_temp:.1f}°C within the optimum range ({t_min:.1f}-{t_max:.1f}°C)")
     elif mean_temp < t_min:
         diff = t_min - mean_temp
         temp_score = max(0.0, 90.0 - diff * 15.0)
-        negatives.append(f"Température moyenne {mean_temp:.1f}°C trop basse (optimum {t_min:.1f}-{t_max:.1f}°C)")
+        negatives.append(f"Mean temperature {mean_temp:.1f}°C too low (optimum {t_min:.1f}-{t_max:.1f}°C)")
     else:
         diff = mean_temp - t_max
         temp_score = max(0.0, 90.0 - diff * 15.0)
-        negatives.append(f"Température moyenne {mean_temp:.1f}°C trop élevée (optimum {t_min:.1f}-{t_max:.1f}°C)")
+        negatives.append(f"Mean temperature {mean_temp:.1f}°C too high (optimum {t_min:.1f}-{t_max:.1f}°C)")
 
     # 2. Pluviométrie
     r_min = plant.rain_min or 600.0
@@ -55,15 +58,15 @@ def calculate_climate_score(plant: Plant, mean_temp: float, annual_rain: float) 
     if r_min <= annual_rain <= r_max:
         r_prox = 1.0 - (abs(annual_rain - r_opt) / r_span)
         rain_score = 90.0 + 10.0 * max(0.0, min(1.0, r_prox))
-        positives.append(f"Pluviométrie annuelle {annual_rain:.0f} mm dans la plage optimale ({r_min:.0f}-{r_max:.0f} mm)")
+        positives.append(f"Annual rainfall {annual_rain:.0f} mm within the optimal range ({r_min:.0f}-{r_max:.0f} mm)")
     elif annual_rain < r_min:
         diff = r_min - annual_rain
         rain_score = max(0.0, 90.0 - (diff / 10.0))
-        negatives.append(f"Déficit hydrique : {annual_rain:.0f} mm pour un besoin minimal de {r_min:.0f} mm")
+        negatives.append(f"Water deficit: {annual_rain:.0f} mm against a minimum requirement of {r_min:.0f} mm")
     else:
         diff = annual_rain - r_max
         rain_score = max(0.0, 90.0 - (diff / 15.0))
-        negatives.append(f"Excédent pluviométrique : {annual_rain:.0f} mm (plage optimale {r_min:.0f}-{r_max:.0f} mm)")
+        negatives.append(f"Rainfall surplus: {annual_rain:.0f} mm (optimal range {r_min:.0f}-{r_max:.0f} mm)")
 
     # Climat : si la température OU la pluie est hors seuil létal/critique, pénalité sévère
     if mean_temp < (t_min - 10.0) or mean_temp > (t_max + 10.0):
@@ -89,15 +92,15 @@ def calculate_soil_score(plant: Plant, ph: float, clay: float) -> tuple[float, l
     if ph_min <= ph <= ph_max:
         ph_prox = 1.0 - (abs(ph - ph_opt) / ph_span)
         ph_score = 90.0 + 10.0 * max(0.0, min(1.0, ph_prox))
-        positives.append(f"pH de surface {ph:.1f} idéal pour la culture ({ph_min:.1f}-{ph_max:.1f})")
+        positives.append(f"Surface pH {ph:.1f} ideal for this crop ({ph_min:.1f}-{ph_max:.1f})")
     elif ph < ph_min:
         diff = ph_min - ph
         ph_score = max(0.0, 90.0 - diff * 70.0)
-        negatives.append(f"Sol trop acide : pH {ph:.1f} inférieur à la tolérance ({ph_min:.1f}-{ph_max:.1f})")
+        negatives.append(f"Soil too acidic: pH {ph:.1f} below tolerance ({ph_min:.1f}-{ph_max:.1f})")
     else:
         diff = ph - ph_max
         ph_score = max(0.0, 90.0 - diff * 70.0)
-        negatives.append(f"Sol trop basique : pH {ph:.1f} supérieur à la tolérance ({ph_min:.1f}-{ph_max:.1f})")
+        negatives.append(f"Soil too alkaline: pH {ph:.1f} above tolerance ({ph_min:.1f}-{ph_max:.1f})")
 
     # Pénalité texture si sol très lourd pour tubercules/racines sensibles
     texture_penalty = 0.0
@@ -107,9 +110,9 @@ def calculate_soil_score(plant: Plant, ph: float, clay: float) -> tuple[float, l
             texture_penalty = 5.0 if clay > 52.0 else 0.0
         else:
             texture_penalty = 15.0
-            negatives.append(f"Texture argileuse lourde ({clay:.0f}% argile) limitant le grossissement racinaire")
+            negatives.append(f"Heavy clay texture ({clay:.0f}% clay) limiting root/tuber enlargement")
     elif clay >= 20.0:
-        positives.append(f"Bonne capacité de rétention hydrique et minérale ({clay:.0f}% argile)")
+        positives.append(f"Good water and nutrient retention capacity ({clay:.0f}% clay)")
 
     soil_score = max(0.0, ph_score - texture_penalty)
     return round(soil_score, 1), positives, negatives
@@ -123,7 +126,7 @@ def calculate_rotation_penalty(plant: Plant, parcel_id: str, db: Session, curren
     """
     history = db.query(CropHistory).filter(CropHistory.parcel_id == parcel_id).all()
     if not history:
-        return 0.0, "Aucun précédent cultural de même famille recensé (rotation libre)"
+        return 0.0, "No previous crop from the same botanical family recorded (free rotation)"
 
     family = plant.family
     same_family_prev_year = any(
@@ -131,16 +134,16 @@ def calculate_rotation_penalty(plant: Plant, parcel_id: str, db: Session, curren
         for h in history
     )
     if same_family_prev_year:
-        return 100.0, f"Même famille botanique ({family}) cultivée l'an passé : risque majeur de propagation parasitaire"
+        return 100.0, f"Same botanical family ({family}) grown last year: high pest and disease carry-over risk"
 
     same_family_2years = any(
         h.year == (current_year - 2) and h.plant and h.plant.family == family
         for h in history
     )
     if same_family_2years:
-        return 50.0, f"Même famille botanique ({family}) présente il y a 2 ans : rotation modérément serrée"
+        return 50.0, f"Same botanical family ({family}) present 2 years ago: moderately tight rotation"
 
-    return 0.0, f"Aucune {family} cultivée depuis 3 ans : excellente tête d'assolement"
+    return 0.0, f"No {family} grown for 3 years: excellent break crop in the rotation"
 
 def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationItem]:
     """
@@ -165,7 +168,7 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
     )
 
     if not plant_entries:
-        raise ValueError(f"Aucune plante répertoriée pour le pays '{country_code}' (Filtre F9).")
+        raise ValueError(f"No plant registered for country '{country_code}' (F9 country filter).")
 
     # 2. Récupération des observations climatiques (NASA POWER)
     obs_temp = (
@@ -196,7 +199,7 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
         if curr.get("temperature_c") is not None:
             live_temp = float(curr["temperature_c"])
     except Exception:
-        pass
+        logger.debug("Realtime weather upstream degraded; falling back to calibrated observations.", exc_info=True)
 
     # Si pas d'observation directe, interpolation spatiale vers le point calibré le plus proche ayant des données
     if not obs_temp or not soil_profile:
@@ -286,18 +289,18 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
                 if plant.name_fr in ["Pomme de terre", "Avoine", "Seigle", "Colza d'hiver"]:
                     priority_multiplier *= 1.08
                     geo_positives.append(
-                        f"Région Oesling (plateau ardennais) : climat frais ({mean_temp:.1f}°C) et sol schisto-quartziteux (pH {ph:.1f}) hautement favorables à la rusticité de {plant.name_fr}"
+                        f"Oesling region (Ardennes plateau): cool climate ({mean_temp:.1f}°C) and schist-quartzite soil (pH {ph:.1f}) highly favorable to {_crop_label(plant.name_fr)} hardiness"
                     )
                 elif plant.name_fr in ["Vigne", "Maïs ensilage"]:
                     priority_multiplier *= 0.82
                     geo_negatives.append(
-                        f"Contrainte Oesling : altitude et sols schisteux acides défavorables aux exigences thermiques de {plant.name_fr}"
+                        f"Oesling constraint: elevation and acidic schist soils do not match the thermal requirements of {_crop_label(plant.name_fr)}"
                     )
             elif region_natural == "Gutland":
                 if plant.name_fr in ["Blé d'hiver", "Orge d'hiver", "Colza d'hiver", "Vigne"]:
                     priority_multiplier *= 1.05
                     geo_positives.append(
-                        f"Région Gutland (Bon Pays) : climat tempéré ({mean_temp:.1f}°C) et sols marno-calcaires profonds (pH {ph:.1f}) idéaux pour {plant.name_fr}"
+                        f"Gutland region (Bon Pays): temperate climate ({mean_temp:.1f}°C) and deep marl-limestone soils (pH {ph:.1f}) ideal for {_crop_label(plant.name_fr)}"
                     )
 
         # 4. Modulateur technico-économique & Risque Marché / Inflation 2025-2026
@@ -322,28 +325,28 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
         # Si score_rentabilité négatif : pénalité modérée
         if score_rentabilite <= 0:
             priority_multiplier *= 0.95
-            eco_negatives.append(f"Rentabilité négative ({score_rentabilite:.0f} €/ha) : coûts d'intrants supérieurs au revenu estimé")
+            eco_negatives.append(f"Negative profitability ({score_rentabilite:.0f} EUR/ha): input costs exceed estimated revenue")
         elif score_rentabilite >= 900.0:
             priority_multiplier *= 1.02
-            eco_positives.append(f"Marge économique nette élevée estimée : {score_rentabilite:.0f} €/ha")
+            eco_positives.append(f"High estimated net economic margin: {score_rentabilite:.0f} EUR/ha")
 
-        # Modulation selon le risque marché (pénalité ou bonus mesuré pour préserver l'adéquation agronomique)
-        if eco["risk_level"] == "Élevé":
+        # Market-risk modulation: measured penalty or bonus that preserves agronomic suitability.
+        if eco["risk_level"] == "High":
             priority_multiplier *= 0.98
-            eco_negatives.append(f"Risque marché Élevé : {eco['justification']}")
-        elif eco["risk_level"] == "Faible":
+            eco_negatives.append(f"High market risk: {eco['justification']}")
+        elif eco["risk_level"] == "Low":
             if plant.name_fr in ["Colza d'hiver", "Manioc", "Cacaoyer", "Pomme de terre"]:
                 priority_multiplier *= 1.03
-            eco_positives.append(f"Risque marché Faible : {eco['justification']}")
+            eco_positives.append(f"Low market risk: {eco['justification']}")
 
         final_score = min(100.0, round(base_score * priority_multiplier, 1))
 
         all_positives = clim_pos + soil_pos + geo_positives + eco_positives
         all_negatives = clim_neg + soil_neg + geo_negatives + eco_negatives
         if not all_negatives:
-            all_negatives.append("Aucune contrainte agronomique majeure identifiée")
+            all_negatives.append("No major agronomic constraint identified")
         if not all_positives:
-            all_positives.append("Tolérance écologique générale")
+            all_positives.append("General ecological tolerance")
 
         reasons = RecommendationReason(
             positive=all_positives,
@@ -353,7 +356,8 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
 
         item = CropRecommendationItem(
             plant_id=plant.id,
-            name=plant.name_fr,
+            name=_crop_label(plant.name_fr) or plant.name_fr,
+            plant_name_fr=plant.name_fr,
             scientific_name=plant.scientific_name,
             score=final_score,
             reasons=reasons,

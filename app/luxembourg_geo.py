@@ -148,8 +148,8 @@ def get_luxembourg_hierarchy(query: str, db: Optional[Session] = None) -> Option
                 "is_city": comm.is_city,
                 "latitude": loc.latitude,
                 "longitude": loc.longitude,
-                "soil_type": "Cambisol calcaro-eutrique" if (reg and reg.name == "Gutland") else "Cambisol squelettique schisteux (Oesling)",
-                "climate_note": "Climat ardennais frais" if (reg and reg.name == "Oesling") else "Climat tempéré de plaine"
+                "soil_type": "Eutric Cambisol" if (reg and reg.name == "Gutland") else "Skeletal schist Cambisol (Oesling)",
+                "climate_note": "Cool Ardennes climate" if (reg and reg.name == "Oesling") else "Temperate lowland climate"
             }
 
     # Fallback in-memory STRICTEMENT pour le Luxembourg
@@ -171,8 +171,8 @@ def get_luxembourg_hierarchy(query: str, db: Optional[Session] = None) -> Option
                     "is_city": item.get("is_city", False),
                     "latitude": l["lat"],
                     "longitude": l["lon"],
-                    "soil_type": "Cambisol calcaro-eutrique" if reg_name == "Gutland" else "Cambisol squelettique schisteux (Oesling)",
-                    "climate_note": "Climat ardennais frais" if reg_name == "Oesling" else "Climat tempéré de plaine"
+                    "soil_type": "Eutric Cambisol" if reg_name == "Gutland" else "Skeletal schist Cambisol (Oesling)",
+                    "climate_note": "Cool Ardennes climate" if reg_name == "Oesling" else "Temperate lowland climate"
                 }
 
     for item in LUX_COMMUNES_AND_LOCALITIES:
@@ -191,8 +191,8 @@ def get_luxembourg_hierarchy(query: str, db: Optional[Session] = None) -> Option
                 "is_city": item.get("is_city", False),
                 "latitude": main_loc["lat"],
                 "longitude": main_loc["lon"],
-                "soil_type": "Cambisol calcaro-eutrique" if reg_name == "Gutland" else "Cambisol squelettique schisteux (Oesling)",
-                "climate_note": "Climat ardennais frais" if reg_name == "Oesling" else "Climat tempéré de plaine"
+                "soil_type": "Eutric Cambisol" if reg_name == "Gutland" else "Skeletal schist Cambisol (Oesling)",
+                "climate_note": "Cool Ardennes climate" if reg_name == "Oesling" else "Temperate lowland climate"
             }
 
     return None
@@ -226,15 +226,15 @@ def get_madagascar_hierarchy(query: str, db: Optional[Session] = None) -> Option
             return {
                 "locality": loc.name,
                 "commune": comm.name,
-                "canton": f"District d'{cant.name}" if cant and not cant.name.startswith("District") else (cant.name if cant else "District d'Antsiranana II"),
+                "canton": (f"District of {cant.name}" if cant and not cant.name.startswith("District") else (cant.name if cant else "Antsiranana II District")),
                 "district": cant.name if cant else "Antsiranana II",
                 "region_natural": "Diana",
                 "country": "MDG",
                 "is_city": comm.is_city,
                 "latitude": loc.latitude,
                 "longitude": loc.longitude,
-                "soil_type": "Ferralsol rhodi-lixique",
-                "climate_note": "Climat tropical de mousson à saison sèche marquée"
+                "soil_type": "Rhodi-Lixic Ferralsol",
+                "climate_note": "Tropical monsoon climate with a marked dry season"
             }
 
     # Fallback in-memory pour Madagascar

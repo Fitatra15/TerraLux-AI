@@ -74,8 +74,8 @@ def test_alembic_baseline_upgrade_and_downgrade_on_temp_sqlite(tmp_path):
 def test_alembic_stamp_and_idempotent_upgrade_on_temp_copy_of_terralux_db(tmp_path):
     """Vérifie stamp + upgrade sur une copie temporaire de terralux.db sans toucher l'originale."""
     src_db = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "terralux.db")
-    if not os.path.isfile(src_db):
-        pytest.skip("terralux.db absent")
+    if not os.path.isfile(src_db) or os.path.getsize(src_db) == 0:
+        pytest.skip("non-empty terralux.db data artifact absent")
 
     copy_db = tmp_path / "terralux_copy.db"
     shutil.copy2(src_db, copy_db)
@@ -130,8 +130,8 @@ def test_inspect_schema_gaps_detects_missing_columns_without_mutating(tmp_path):
 def test_migration_script_preserves_legacy_parcels_and_fk_orphans_on_temp_target(tmp_path):
     """Vérifie la migration (mode baseline et mode quarantaine) avec parité stricte sur bases temporaires."""
     src_db = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "terralux.db")
-    if not os.path.isfile(src_db):
-        pytest.skip("terralux.db absent")
+    if not os.path.isfile(src_db) or os.path.getsize(src_db) == 0:
+        pytest.skip("non-empty terralux.db data artifact absent")
 
     # 1. Dry-run en lecture seule
     dry = analyze_source(src_db)

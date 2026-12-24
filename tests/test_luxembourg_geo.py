@@ -79,7 +79,7 @@ def test_luxembourg_hierarchy_resolution():
         assert res_wil["commune"] == "Troisvierges"
         assert res_wil["canton"] == "Clervaux"
         assert res_wil["region_natural"] == "Oesling"
-        assert "schiste" in res_wil["soil_type"].lower() or "schisto" in res_wil["soil_type"].lower()
+        assert "schist" in res_wil["soil_type"].lower()
 
         # Eselborn : localité de la commune de Clervaux, canton de Clervaux, en Oesling
         res_esel = get_luxembourg_hierarchy("Eselborn", db)
@@ -140,9 +140,9 @@ def test_engine_oesling_pedoclimatic_adaptation():
         recs_oesling = get_recommendation(oesling_parcel.id, db)
         top_names_oesling = [r.name for r in recs_oesling]
 
-        # La Pomme de terre ou l'Avoine doivent figurer dans le Top 3 en Oesling
-        assert any(c in top_names_oesling for c in ["Pomme de terre", "Avoine", "Colza d'hiver"]), (
-            f"Les cultures rustiques d'Oesling doivent figurer dans le top 3: {top_names_oesling}"
+        # Rustic Oesling crops must appear in the top 3 (English public labels)
+        assert any(c in top_names_oesling for c in ["Potato", "Oats", "Winter rapeseed"]), (
+            f"Rustic Oesling crops must appear in the top 3: {top_names_oesling}"
         )
 
         # Vérifier que les justifications citent explicitement l'Oesling et le terroir schisteux

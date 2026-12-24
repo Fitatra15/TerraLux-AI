@@ -416,6 +416,7 @@ def login(credentials: UserLogin, request: Request, db: Session = Depends(get_db
         )
     record_success(throttle_key)
     token = create_access_token(data={"sub": user.id, "role": user.role})
+    # nosec: B106 - "bearer" is the RFC 6759 OAuth2 token scheme label, not a hardcoded credential.
     return TokenResponse(access_token=token, token_type="bearer", user_id=user.id, role=user.role)
 
 @router.get("/me", response_model=UserProfile, tags=["Auth"])
@@ -1597,7 +1598,7 @@ def _passport_provenance(passport_obj):
     return build_passport_provenance(passport_obj)
 
 
-@router.post("/passport/{parcel_id}", tags=["Innovation I1 - Passeport"])
+@router.post("/passport/{parcel_id}", tags=["Innovation I1 - Resilience Passport"])
 def create_or_update_passport(
     parcel_id: str,
     db: Session = Depends(get_db),
@@ -1631,7 +1632,7 @@ def create_or_update_passport(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/passport/{parcel_id}", tags=["Innovation I1 - Passeport"])
+@router.get("/passport/{parcel_id}", tags=["Innovation I1 - Resilience Passport"])
 def get_passport_info(
     parcel_id: str,
     request: Request,
@@ -1677,7 +1678,7 @@ def get_passport_info(
         "provenance": _passport_provenance(p),
     }
 
-@router.get("/passport/{parcel_id}/pdf", tags=["Innovation I1 - Passeport"])
+@router.get("/passport/{parcel_id}/pdf", tags=["Innovation I1 - Resilience Passport"])
 def download_passport_pdf(
     parcel_id: str,
     db: Session = Depends(get_db),
@@ -1742,7 +1743,7 @@ def verify_passport_public(hash_code: str, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 # 16. Innovation I2 : Jumeau de Rupture (Rupture Twin)
 # -------------------------------------------------------------
-@router.post("/rupture/simulate", tags=["Innovation I2 - Jumeau de Rupture"])
+@router.post("/rupture/simulate", tags=["Innovation I2 - Rupture Twin"])
 def simulate_rupture_endpoint(
     req: RuptureSimulateRequest,
     db: Session = Depends(get_db),
@@ -1767,7 +1768,7 @@ def simulate_rupture_endpoint(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Rupture simulation error: {str(e)}")
 
-@router.get("/rupture/zones", tags=["Innovation I2 - Jumeau de Rupture"])
+@router.get("/rupture/zones", tags=["Innovation I2 - Rupture Twin"])
 def get_rupture_zones_list(
     region: Optional[str] = None,
     stress_type: Optional[str] = None,
@@ -1800,7 +1801,7 @@ def get_rupture_zones_list(
         for z in zones
     ]
 
-@router.get("/rupture/geojson", tags=["Innovation I2 - Jumeau de Rupture"])
+@router.get("/rupture/geojson", tags=["Innovation I2 - Rupture Twin"])
 def get_rupture_geojson(
     region: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -1838,7 +1839,7 @@ def get_rupture_geojson(
 # -------------------------------------------------------------
 # 17. Innovation I3 : Apprentissage Fédéré Souverain
 # -------------------------------------------------------------
-@router.post("/federated/round", tags=["Innovation I3 - Fédéré"])
+@router.post("/federated/round", tags=["Innovation I3 - Federated"])
 def trigger_federated_round(
     simulate_3_rounds: bool = True,
     epsilon: float = 1.0,
@@ -1855,7 +1856,7 @@ def trigger_federated_round(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Federated round error: {str(e)}")
 
-@router.get("/federated/status", tags=["Innovation I3 - Fédéré"])
+@router.get("/federated/status", tags=["Innovation I3 - Federated"])
 def get_federated_network_status_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -1871,55 +1872,55 @@ def get_federated_network_status_endpoint(
 def get_compliance_registre():
     """GDPR Article 30 processing registry (English, honest hosting statements)."""
     return {
-        "responsable_traitement": {
+        "data_controller": {
             "organisation": "TerraLux AI (deployment administered by account owner)",
             "contact": "Administrator email to be set in production configuration",
             "dpo_designation": "DPO to be designated if GDPR thresholds apply; internal Article 30 record maintained"
         },
-        "hebergement_souverain": {
-            "fournisseur": "Target EU providers: Scaleway / Exoscale / OVHcloud (verify actual deployment)",
+        "hosting_assessment": {
+            "provider": "Target EU providers: Scaleway / Exoscale / OVHcloud (verify actual deployment)",
             "certification": "SecNumCloud / ISO 27001 target (not externally certified to date)",
-            "transfert_hors_ue": "To verify per actual hosting provider; external LLM calls (Groq/OpenAI) disabled by default"
+            "non_eu_transfer": "To verify per actual hosting provider; external LLM calls (Groq/OpenAI) disabled by default"
         },
-        "activites_de_traitement": [
+        "processing_activities": [
             {
                 "id": "ACT-01",
-                "nom": "Agronomic recommendation and internal Resilience Passport",
-                "finalite": "Crop suitability scoring and internal resilience estimate (not certified by a bank, insurer, or external third party)",
-                "categories_donnees": ["Parcel GPS coordinates", "Soil profile properties (pH, N, SOC)", "Crop history"],
-                "duree_conservation": "Parcel lifecycle + 3 years",
-                "mesures_securite": "TLS in transit, SHA-256 integrity seal, owner-scoped access control"
+                "name": "Agronomic recommendation and internal Resilience Passport",
+                "purpose": "Crop suitability scoring and internal resilience estimate (not certified by a bank, insurer, or external third party)",
+                "data_categories": ["Parcel GPS coordinates", "Soil profile properties (pH, N, SOC)", "Crop history"],
+                "retention_period": "Parcel lifecycle + 3 years",
+                "security_measures": "TLS in transit, SHA-256 integrity seal, owner-scoped access control"
             },
             {
                 "id": "ACT-02",
-                "nom": "Leaf and soil photo management",
-                "finalite": "Field documentation and visual diagnostic support",
-                "categories_donnees": ["Field photographs (EXIF stripped)", "Optional GPS/caption metadata"],
-                "duree_conservation": "24 months or immediate erasure on request (GDPR Art. 17)",
-                "mesures_securite": "Strict ownership checks, image validation, DELETE endpoint"
+                "name": "Leaf and soil photo management",
+                "purpose": "Field documentation and visual diagnostic support",
+                "data_categories": ["Field photographs (EXIF stripped)", "Optional GPS/caption metadata"],
+                "retention_period": "24 months or immediate erasure on request (GDPR Art. 17)",
+                "security_measures": "Strict ownership checks, image validation, DELETE endpoint"
             },
             {
                 "id": "ACT-03",
-                "nom": "Agronomic conversational assistant",
-                "finalite": "Factual agronomic guidance scoped to the user's parcels",
-                "categories_donnees": ["Conversation history", "Session identifier"],
-                "duree_conservation": "90 days of session inactivity",
-                "mesures_securite": "Local rule-based fallback by default; external LLM only when configured; SHA-256 audit log"
+                "name": "Agronomic conversational assistant",
+                "purpose": "Factual agronomic guidance scoped to the user's parcels",
+                "data_categories": ["Conversation history", "Session identifier"],
+                "retention_period": "90 days of session inactivity",
+                "security_measures": "Local rule-based fallback by default; external LLM only when configured; SHA-256 audit log"
             },
             {
                 "id": "ACT-04",
-                "nom": "Federated learning simulation",
-                "finalite": "Prototype evaluation of transnational model aggregation",
-                "categories_donnees": ["Noised simulated gradient metrics (differential privacy ε=1.0)"],
-                "duree_conservation": "Training cycle duration",
-                "mesures_securite": "No raw parcel data transfer"
+                "name": "Federated learning simulation",
+                "purpose": "Prototype evaluation of transnational model aggregation",
+                "data_categories": ["Noised simulated gradient metrics (differential privacy ε=1.0)"],
+                "retention_period": "Training cycle duration",
+                "security_measures": "No raw parcel data transfer"
             }
         ],
-        "droits_personnes": {
-            "acces": "Guaranteed via authenticated API /api/parcels/{id}",
-            "effacement": "Guaranteed via DELETE /api/parcels/{id}/photos",
-            "opposition": "Right to refuse automated processing",
-            "reclamation": "CNPD (Luxembourg) / Competent supervisory authority"
+        "data_subject_rights": {
+            "access": "Guaranteed via authenticated API /api/parcels/{id}",
+            "erasure": "Guaranteed via DELETE /api/parcels/{id}/photos",
+            "objection": "Right to refuse automated processing",
+            "complaint": "CNPD (Luxembourg) / Competent supervisory authority"
         }
     }
 

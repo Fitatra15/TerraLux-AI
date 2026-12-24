@@ -132,7 +132,8 @@ class DynamicDataEngine:
             "query": query,
             "answer": f"Tavily live search unavailable; returned {len(dynamic_results)} internal static reference note(s) for '{query}'.",
             "results": dynamic_results,
-            "source": "internal_static_reference_fallback"
+            "source": "internal_static_reference_fallback",
+            "data_status": "ESTIMATED_STATIC_FALLBACK"
         }
 
     @classmethod
@@ -325,12 +326,21 @@ class DynamicDataEngine:
             if richness_values else None
         )
 
+        tavily_source = tavily_macro.get("source")
+        if total_parcels > 0 and tavily_source == "tavily_live_api":
+            data_mode = "live"
+        elif total_parcels > 0:
+            data_mode = "estimated_static"
+        else:
+            data_mode = "empty"
+
         return {
             "total_parcels": total_parcels,
             "total_area_ha": total_area,
             "active_farmers": active_farmers,
             "average_soil_health": average_soil_health,
-            "data_mode": "live" if total_parcels > 0 else "empty",
+            "data_mode": data_mode,
+            "web_source_status": tavily_source,
             "executive_summary": summary_text,
             "live_web_insights": web_insights,
             "sources": [r.get("url") for r in tavily_macro.get("results", []) if r.get("url")]

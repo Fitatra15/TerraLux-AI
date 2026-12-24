@@ -175,7 +175,7 @@ def validate_and_sanitize_image(
         limit_mb = round(settings.MAX_UPLOAD_SIZE_BYTES / (1024 * 1024), 2)
         raise HTTPException(
             status_code=413,
-            detail=f"Fichier trop volumineux. Taille maximale autorisée : {limit_mb} Mo.",
+            detail=f"File too large. Maximum allowed size: {limit_mb} MB.",
         )
 
     declared_ext = _validate_filename_extension(filename)

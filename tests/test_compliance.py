@@ -82,24 +82,23 @@ def test_article_30_processing_registry():
     assert resp.status_code == 200, resp.text
     reg = resp.json()
 
-    assert "responsable_traitement" in reg
-    assert "hebergement_souverain" in reg
-    assert "activites_de_traitement" in reg
-    assert len(reg["activites_de_traitement"]) >= 4
+    assert "data_controller" in reg
+    assert "hosting_assessment" in reg
+    assert "processing_activities" in reg
+    assert len(reg["processing_activities"]) >= 4
 
-    # Vérification de la description honnête de l'hébergement :
-    # le registre doit exister et ne pas affirmer une immunité non auditée.
-    heberg = reg["hebergement_souverain"]
-    assert heberg["transfert_hors_ue"], "Hosting transfer description must be present."
-    assert "verify" in heberg["transfert_hors_ue"].lower() or "disabled by default" in heberg["transfert_hors_ue"].lower()
+    # Honest hosting description: the record exists and does not claim unaudited immunity.
+    hosting = reg["hosting_assessment"]
+    assert hosting["non_eu_transfer"], "Hosting transfer description must be present."
+    assert "verify" in hosting["non_eu_transfer"].lower() or "disabled by default" in hosting["non_eu_transfer"].lower()
 
     # Passport is an internal estimate, not an external banking certification
-    act1 = next(a for a in reg["activites_de_traitement"] if a["id"] == "ACT-01")
-    assert "not certified" in act1["finalite"].lower()
+    act1 = next(a for a in reg["processing_activities"] if a["id"] == "ACT-01")
+    assert "not certified" in act1["purpose"].lower()
 
     # User rights
-    assert "droits_personnes" in reg
-    assert "effacement" in reg["droits_personnes"]
+    assert "data_subject_rights" in reg
+    assert "erasure" in reg["data_subject_rights"]
 
 def test_llm_inference_audit_trail(auth_headers):
     """Vérifie la traçabilité des inférences appartenant à l'utilisateur (table llm_audit)."""

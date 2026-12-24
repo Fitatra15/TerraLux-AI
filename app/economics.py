@@ -18,9 +18,68 @@ EUR_TO_MGA = 5000.0  # Taux indicatif Ariary / Euro — à actualiser avant usag
 
 # Référence de prix : fenêtre 12 mois glissante interne. Fourchette haute/basse
 # indicative (±15 %) en l'absence de cours temps réel ; jamais une cotation officielle.
-PRICE_REFERENCE_DATE = "2025-08–2026-07 (référence interne indicative)"
+PRICE_REFERENCE_DATE = "2025-08 to 2026-07 (indicative internal reference window)"
 PRICE_BAND_LOW = 0.85
 PRICE_BAND_HIGH = 1.15
+
+# English-only public API rendering. Internal dictionary keys remain the legacy
+# French labels used for matching Plant.name_fr; they are never returned as API text.
+RISK_EN = {"Faible": "Low", "Moyen": "Medium", "Élevé": "High"}
+
+CROP_EN = {
+    "Blé d'hiver": "Winter wheat",
+    "Colza d'hiver": "Winter rapeseed",
+    "Pomme de terre": "Potato",
+    "Avoine": "Oats",
+    "Orge d'hiver": "Winter barley",
+    "Maïs ensilage": "Silage maize",
+    "Trèfle blanc": "White clover",
+    "Féverole": "Field faba bean",
+    "Riz pluvial": "Upland rice",
+    "Manioc": "Cassava",
+    "Cacaoyer": "Cocoa",
+    "Vanille": "Vanilla",
+    "Caféier Robusta": "Robusta coffee",
+    "Patate douce": "Sweet potato",
+    "Arachide": "Groundnut",
+    "Niébé (Cowpea)": "Cowpea",
+    "Maïs tropical": "Tropical maize",
+    "Bananier plantain": "Plantain banana",
+}
+
+JUSTIFICATION_EN = {
+    "Blé d'hiver": "2026 yields are under pressure and fertilizer costs are up (+35%); gross margin is squeezed by volatile global prices.",
+    "Colza d'hiver": "Resilient yield (3.9 t/ha), strong European oilseed demand and stable prices; a good hedge against input-cost inflation.",
+    "Pomme de terre": "High gross value per hectare on the Oesling Ardennes terroir.",
+    "Avoine": "Low-input rustic crop (about EUR 450/ha fertilizer); minimal financial risk.",
+    "Orge d'hiver": "Good yield but moderate selling price; margin sensitive to nitrogen fertilizer cost.",
+    "Maïs ensilage": "Value depends on the local livestock feed market; sensitive to summer heat stress.",
+    "Trèfle blanc": "Nitrogen-fixing legume that immediately reduces nitrogen fertilizer bills.",
+    "Féverole": "Nitrogen self-sufficient with remunerative European protein-crop outlets.",
+    "Riz pluvial": "Local rice prices fell about 25%; parcels are exposed to cyclones and flooding from November to April.",
+    "Manioc": "Roots are less exposed to cyclone winds; low input costs and a food-security contribution; yield is not guaranteed.",
+    "Cacaoyer": "High-value Sambirano cocoa; global prices are unusually high in 2025-2026.",
+    "Vanille": "High market value but historically volatile export prices and mechanical cyclone vulnerability.",
+    "Caféier Robusta": "Firm demand and shrub resilience after weather events.",
+    "Patate douce": "Short cycle (3-4 months) that can avoid the peak cyclone season.",
+    "Arachide": "Nitrogen-fixing legume with a strong local oil and confectionery market.",
+    "Niébé (Cowpea)": "Low-input food crop well suited to crop rotation.",
+    "Maïs tropical": "Sensitive to lodging in cyclone gusts and to fall armyworm.",
+    "Bananier plantain": "Pseudostems break in Category 1+ cyclones but regrow quickly.",
+}
+
+INFLATION_EN = {
+    "LUX": "Luxembourg 2025-2026: nitrogen fertilizer and energy input costs rose about +35% (Statec / ASTA), pressuring conventional cereal margins.",
+    "MDG": "Madagascar (Diana region) 2025-2026: local rice prices fell about 25%, with recurring cyclone risk from November to April (Mozambique Channel depressions).",
+}
+
+
+def _crop_label(french_key: Optional[str]) -> Optional[str]:
+    return CROP_EN.get(french_key, french_key) if french_key else None
+
+
+def _risk_en(french_risk: Optional[str]) -> str:
+    return RISK_EN.get(french_risk or "", "Medium")
 
 # Indicative 2025-2026 economic & market-risk reference profiles (not certified quotes)
 MARKET_RISK_KNOWLEDGE = {
@@ -187,12 +246,16 @@ def get_crop_economic_data(plant: Plant, country: str) -> Dict[str, Any]:
     ctry_info = MARKET_RISK_KNOWLEDGE.get(ctry, MARKET_RISK_KNOWLEDGE["LUX"])
     crop_info = ctry_info["crops"].get(plant.name_fr, {})
 
+    crop_key = plant.name_fr if plant.name_fr in ctry_info["crops"] else None
+    french_risk = crop_info.get("risk_level", "Moyen")
+    french_justification = crop_info.get(
+        "justification", f"Standard market conditions for {plant.name_fr}."
+    )
+    safer_alt_fr = crop_info.get("safer_alternative")
+
     yield_t_ha = getattr(plant, "yield_t_ha", None) or crop_info.get("default_yield_t_ha", 4.0)
     price_eur_t = getattr(plant, "price_eur_t", None) or crop_info.get("price_eur_t", 250.0)
     input_cost_ha = getattr(plant, "input_cost_eur_ha", None) or crop_info.get("input_cost_eur_ha", 600.0)
-    risk_level = crop_info.get("risk_level", "Moyen")
-    justification = crop_info.get("justification", f"Conditions de marché standard pour {plant.name_fr}.")
-    safer_alt = crop_info.get("safer_alternative")
 
     return {
         "yield_t_ha": round(float(yield_t_ha), 2),
@@ -201,9 +264,12 @@ def get_crop_economic_data(plant: Plant, country: str) -> Dict[str, Any]:
         "price_high_eur_t": round(float(price_eur_t) * PRICE_BAND_HIGH, 2),
         "price_reference_date": PRICE_REFERENCE_DATE,
         "input_cost_eur_ha": round(float(input_cost_ha), 2),
-        "risk_level": risk_level,
-        "justification": justification,
-        "safer_alternative": safer_alt
+        "risk_level": _risk_en(french_risk),
+        "justification": JUSTIFICATION_EN.get(crop_key, french_justification),
+        "safer_alternative": _crop_label(safer_alt_fr),
+        # Internal-only values retained for deterministic matching; not part of the public schema.
+        "crop_key": crop_key,
+        "risk_level_raw": french_risk,
     }
 
 
@@ -229,26 +295,28 @@ def assess_market_risk(parcel_id: str, crop_name: str, db: Session) -> Dict[str,
             break
 
     if not matched_crop:
-        # Fallback générique
+        # Generic fallback; labels and justifications are English-only in the public payload.
         matched_crop = (crop_name, {
             "risk_level": "Moyen",
-            "justification": f"Marché stable pour {crop_name}.",
+            "justification": f"Stable market conditions for {crop_name}.",
             "safer_alternative": "Colza d'hiver" if country == "LUX" else "Manioc"
         })
 
-    name, data = matched_crop
+    french_name, data = matched_crop
     return {
         "parcel_id": parcel.id if parcel else parcel_id,
-        "parcel_name": parcel.name if parcel else "Parcelle",
+        "parcel_name": parcel.name if parcel else "Parcel",
         "country": country,
-        "crop_name": name,
-        "risk_level": data["risk_level"], # Faible, Moyen, Élevé
-        "inflation_context": ctry_data["inflation_context"],
-        "market_justification": data["justification"],
-        "safer_alternative": data["safer_alternative"],
+        "crop_name": _crop_label(french_name) or french_name,
+        "crop_key": french_name,
+        "risk_level": _risk_en(data["risk_level"]),
+        "inflation_context": INFLATION_EN.get(ctry_key, ctry_data["inflation_context"]),
+        "market_justification": JUSTIFICATION_EN.get(french_name, data["justification"]),
+        "safer_alternative": _crop_label(data["safer_alternative"]),
+        "data_status": "INTERNAL_ESTIMATE",
         "sources": [
-            "Statec & Ministère de l'Agriculture (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT & DRAE Diana (Madagascar) 2025-2026",
-            "FAO ECOCROP & Marchés Agricoles Internationaux"
+            "Statec & Ministry of Agriculture (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT & DRAE Diana (Madagascar) 2025-2026",
+            "FAO ECOCROP & international agricultural reference markets (indicative, not a live quote)"
         ]
     }
 
@@ -304,7 +372,8 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
 
         economic_items.append({
             "plant_id": plant.id,
-            "crop_name": plant.name_fr,
+            "crop_name": _crop_label(plant.name_fr) or plant.name_fr,
+            "crop_key": plant.name_fr,
             "scientific_name": plant.scientific_name,
             "area_ha": area_ha,
             "yield_t_ha": yield_t_ha,
@@ -336,9 +405,10 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
         "crops_economics": economic_items,
         "price_reference_date": PRICE_REFERENCE_DATE,
         "prices_are_internal_estimate": True,
-        "inflation_context": MARKET_RISK_KNOWLEDGE.get(ctry_key, {}).get("inflation_context", ""),
+        "data_status": "INTERNAL_ESTIMATE",
+        "inflation_context": INFLATION_EN.get(ctry_key, ""),
         "sources": [
             "Statec (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT Madagascar 2025-2026",
-            "FAO ECOCROP & indicative economic reference; official prices must be confirmed before a financial decision"
+            "FAO ECOCROP indicative economic reference; official prices must be confirmed before a financial decision"
         ]
     }

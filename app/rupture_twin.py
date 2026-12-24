@@ -38,7 +38,7 @@ def simulate_stress_propagation(
     - Enregistre owner_user_id dans propagation_risk pour isoler les historiques sans migration de schéma.
     """
     if db is None:
-        raise ValueError("Session de base de données requise pour la simulation.")
+        raise ValueError("A database session is required for the simulation.")
 
     # 1. Sélection des parcelles cibles (strictement cloisonnée si user_id est fourni)
     query = db.query(Parcel)
@@ -63,7 +63,7 @@ def simulate_stress_propagation(
                 parcels = db.query(Parcel).all()
 
     if not parcels:
-        raise ValueError("Aucune parcelle trouvée pour lancer la simulation de rupture.")
+        raise ValueError("No parcel found to start the rupture simulation.")
 
     country_detected = parcels[0].country
 
@@ -153,7 +153,7 @@ def simulate_stress_propagation(
                 "parcel_id": p.id,
                 "name": p.name,
                 "stress_score": stress,
-                "rupture_cause": f"Sensibilité critique au stress {stress_type} (durée {duration_days} jours)"
+                "rupture_cause": f"Critical sensitivity to {stress_type} stress (duration {duration_days} days)"
             })
         elif stress >= 45.0:
             status = "STRESSED"
@@ -192,20 +192,20 @@ def simulate_stress_propagation(
     # 5. Contre-mesures agro-écologiques d'urgence
     if stress_type == "drought":
         countermeasures = [
-            "Activation du paillage organique systématique (mulch) pour bloquer l'évaporation du sol",
-            "Introduction de cultures de rupture hydrique (Sorgho, Niébé à cycle court, Avoine rustique)",
-            "Irrigation déficitaire régulée par les capteurs de tension racinaire GWETROOT"
+            "Systematic organic mulch cover to reduce soil evaporation",
+            "Introduce drought-break crops (sorghum, short-cycle cowpea, hardy oats)",
+            "Regulated deficit irrigation guided by root-zone water tension sensors"
         ]
     elif stress_type in ["cyclone", "flood"]:
         countermeasures = [
-            "Creusement immédiat de fossés d'interception et de talus végétalisés anti-ravinement",
-            "Bandes d'arrêt agroforestières (vétiver, haies de bocage, cannelier de Madagascar)",
-            "Évacuation préventive de la nappe superficielle pour éviter l'asphyxie racinaire"
+            "Immediately dig interception ditches and plant vegetated anti-erosion bunds",
+            "Agroforestry buffer strips (vetiver, hedgerows, Madagascar cinnamon)",
+            "Preventive drainage of the shallow water table to avoid root anoxia"
         ]
     else:
         countermeasures = [
-            "Arrêt immédiat des aspersions foliaires et maintien d'un espacement d'aération des rangs",
-            "Barrière végétale barrière de légumineuses non hôtes pour casser la dispersion des spores"
+            "Stop foliar sprinkler irrigation immediately and keep row aeration spacing",
+            "Non-host legume vegetative barriers to interrupt spore dispersal"
         ]
 
     # Global territorial vulnerability score
