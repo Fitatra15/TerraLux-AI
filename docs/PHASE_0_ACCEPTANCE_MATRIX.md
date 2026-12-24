@@ -16,7 +16,7 @@
 | 0.4.4 | `0003_parcel_user_id_not_null.py` safely held pending owner policy | Done | Done | N/A | N/A | N/A | `PASS` | Located in `migrations/pending/` with `user_id IS NULL` guard. |
 | 0.4.5 | `StorageBackend` abstraction (`local` + S3 interface) | Done | Done | Partial | Local only | N/A | `PARTIAL` | `LocalStorageBackend` tested; no live S3/MinIO bucket verified. |
 | 0.4.6 | Live PostgreSQL production database validated | Scripts ready | DDL offline | Dry-run | **None** | N/A | `BLOCKED` | Requires provisioned PostgreSQL URL/credentials. |
-| 0.4.7 | Durable cloud object storage & automated backup/restore | Planned | Manual snap | None | **None** | N/A | `BLOCKED` | Render free plan uses ephemeral disk; requires managed DB + S3. |
+| 0.4.7 | Durable cloud object storage & automated backup/restore | Done (local script) | Done | None | **None** | N/A | `BLOCKED` | `scripts/backup_sqlite.py` covered by `tests/test_backup_sqlite.py` (byte-identical copy, SHA-256 manifest, tamper detection); `scripts/backup_postgres.sh` syntax-checked. Cloud S3/MinIO durability, scheduled Postgres backups and restore drills remain BLOCKED on provisioning; Render free disk stays ephemeral. |
 | 0.4.8 | Rotation of previously exposed Groq API key preview | N/A | N/A | N/A | Pending | N/A | `BLOCKED` | Requires Render dashboard operator action. |
 
 ## Mission 0.5 — Real Computer Vision Leaf Diagnosis
@@ -41,7 +41,7 @@
 | 0.6.4 | Provenance on `/soil`, `/recommendation`, `/economics`, `/restoration/plan` | Done | Done | Done | Pending push | Done | `PASS` | Implemented & tested in this consolidation; honest fallback labels added to `soil_intelligence.py` and `dynamic_engine.py`. |
 | 0.6.5 | Accessible English-only `ProvenanceBadge.jsx` integrated into UI | Done | Contract test | Vite build | Bundle live | Done | `PASS` | Integrated in `ParcelDetail.jsx`, `ReforestationPlanScreen.jsx`, `ResiliencePassportScreen.jsx`, `PastEventsScreen.jsx`. |
 | 0.6.6 | Automated DOM/RTL rendering tests for frontend components | None | None | None | N/A | N/A | `PARTIAL` | `frontend/package.json` has no Vitest/RTL runner yet; contract tested via backend + Vite build. |
-| 0.6.7 | Automated dependency vulnerability scan (`pip-audit`/`bandit`) | None | None | None | N/A | N/A | `PARTIAL` | Tools not installed in current venv; add to CI in Phase 1. |
+| 0.6.7 | Automated dependency vulnerability scan (`pip-audit`/`bandit`) | Done (advisory) | N/A | CI on push/PR | N/A | N/A | `PARTIAL` | `.github/workflows/ci.yml` runs the backend suite plus a non-blocking `pip-audit -r requirements.txt` advisory; Bandit SAST gating, a blocking vulnerability policy, and remediation of reported advisories remain open. |
 
 ## Critical Blockers Before Unconditional Production / Full Phase 1
 
