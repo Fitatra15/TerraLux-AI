@@ -83,6 +83,19 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Baseline hardening headers on every response (Mission 2 security validation)."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if (settings.ENVIRONMENT or "").strip().lower() in {"production", "prod"}:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 
 
@@ -97,6 +110,16 @@ def health():
         version=settings.VERSION,
         revision=os.getenv("RENDER_GIT_COMMIT"),
     )
+
+@router.get("/system/deployment-readiness", tags=["System"])
+def deployment_readiness(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Non-secret operational readiness: DB, storage, migrations, build artifact and external gates."""
+    from app.deployment import collect_readiness
+
+    return collect_readiness(db)
 
 @router.get("/eo/status", tags=["Earth Observation"])
 def eo_status(current_user: User = Depends(get_current_user)):
@@ -1403,6 +1426,15 @@ def create_twin_scenario(
     scenario_type = str(payload.get("scenario_type") or "").strip()
     if scenario_type not in SCENARIO_TYPES:
         raise HTTPException(status_code=400, detail=f"scenario_type must be one of {sorted(SCENARIO_TYPES)}.")
+    target_plant_id = payload.get("target_plant_id")
+    if scenario_type == "crop_swap" and target_plant_id:
+        if db.query(Plant).filter(Plant.id == target_plant_id).first() is None:
+            raise HTTPException(status_code=400, detail="Unknown target_plant_id for crop_swap.")
+    if scenario_type == "crop_swap" and not target_plant_id:
+        raise HTTPException(
+            status_code=400,
+            detail="crop_swap requires target_plant_id from the plant catalog; automatic fallback to the top crop is not allowed.",
+        )
     result = run_scenario(
         parcel,
         db,

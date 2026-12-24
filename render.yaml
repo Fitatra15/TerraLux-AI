@@ -41,6 +41,16 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
+      # Mission 1.4 live commodity/FX providers; absent values keep ESTIMATED references honest.
+      - key: MARKET_API_BASE_URL
+        sync: false
+      - key: MARKET_API_KEY
+        sync: false
+      # Mission 0.5 validated ONNX leaf-vision artifact; absent files keep diagnosis UNAVAILABLE.
+      - key: LEAF_MODEL_PATH
+        sync: false
+      - key: LEAF_MODEL_MANIFEST_PATH
+        sync: false
       # Mission 1.1-C Sentinel-2 L2A acquisition (free CDSE public account; values never committed)
       - key: CDSE_CLIENT_ID
         sync: false

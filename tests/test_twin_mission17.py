@@ -127,3 +127,37 @@ def test_price_shock_changes_margin_without_changing_biophysics():
     shock = _create(headers, parcel_id, "price_shock").json()
     assert shock["summary"]["yield_t_ha"] == base["summary"]["yield_t_ha"]
     assert shock["summary"]["margin_eur"] < base["summary"]["margin_eur"]
+
+
+def test_crop_swap_requires_explicit_valid_target_plant():
+    from app.db import SessionLocal
+    from app.models import Plant
+
+    _, headers = _register("swap")
+    parcel_id = _make_parcel(headers)
+
+    # Missing target must fail closed instead of silently picking the top recommendation.
+    missing = _create(headers, parcel_id, "crop_swap")
+    assert missing.status_code == 400
+    assert "target_plant_id" in missing.json()["detail"]
+
+    # Unknown catalog id must also fail closed.
+    unknown = _create(
+        headers, parcel_id, "crop_swap",
+        target_plant_id="00000000-0000-0000-0000-000000000000",
+    )
+    assert unknown.status_code == 400
+
+    db = SessionLocal()
+    try:
+        plant = db.query(Plant).first()
+        assert plant is not None, "Seed catalog must provide at least one plant"
+        target_id = plant.id
+    finally:
+        db.close()
+
+    valid = _create(headers, parcel_id, "crop_swap", target_plant_id=target_id)
+    assert valid.status_code == 200, valid.text
+    body = valid.json()
+    assert body["conclusion_status"] == "SIMULATED"
+    assert body["summary"]["data_status"] == "SIMULATED"
