@@ -17,6 +17,7 @@ import ProvenanceBadge from '../components/ProvenanceBadge';
 import EarthObservationPanel from '../components/EarthObservationPanel';
 import ClimatePanel from '../components/ClimatePanel';
 import DigitalTwinPanel from '../components/DigitalTwinPanel';
+import EnvironmentalPanel from '../components/EnvironmentalPanel';
 import ParcelMapDrawer, { geoJsonToLeafletPolygons } from '../components/ParcelMapDrawer';
 import { 
   getNasaGibsTileUrl, 
@@ -860,6 +861,9 @@ export default function ParcelDetail() {
 
       {/* Mission 1.7 — Digital Twin scenario simulations (SIMULATED) */}
       <DigitalTwinPanel parcelId={id} />
+
+      {/* Mission 1.8 — Environmental monitoring dossier */}
+      <EnvironmentalPanel parcelId={id} />
 
       <EarthObservationPanel parcelId={id} hasGeometry={Boolean(geometryInfo?.has_geometry)} />
 
