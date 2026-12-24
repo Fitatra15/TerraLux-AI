@@ -1,3 +1,6 @@
+# WARNING: local development compose only. The passwords below are convenience
+# defaults for a developer laptop; they MUST be overridden with injected secrets
+# (environment / secret manager) before any shared or staged deployment.
 services:
   db:
     image: postgis/postgis:15-3.4

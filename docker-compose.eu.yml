@@ -1,5 +1,8 @@
 # ==============================================================================
 # TerraLux AI — Cible de déploiement européen (docker-compose.eu.yml)
+# WARNING: default passwords in this file are local-staging conveniences only.
+# Override DB_SOVEREIGN_PASSWORD / STORAGE_PASSWORD with strong injected secrets
+# for any real EU cloud deployment; never ship these defaults to production.
 # Architecture conforme RGPD ciblée sur un cloud européen
 # (Scaleway Paris/Amsterdam, OVHcloud Gravelines, Exoscale Bissen Luxembourg)
 # Objectif de maîtrise des transferts — à vérifier fournisseur par fournisseur
