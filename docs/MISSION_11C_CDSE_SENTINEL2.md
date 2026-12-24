@@ -2,7 +2,7 @@
 
 > **Status:** `ACCEPTED WITH CONDITIONS (Final Validation Complete — Public STAC Live • Process API Ready, Awaiting CDSE OAuth2 Credentials)`  
 > **Engine Version:** `eo-indices-v1.1.0` / `s2-scl-qc-v1.1.0` / `cdse-s2l2a-v1.0.0`  
-> **Scope Boundary:** Sentinel-2 L2A optical acquisition only. Temporal change detection (`1.1-E`) and Sentinel-1 SAR (`1.1-F`) are **not** started.  
+> **Scope Boundary:** This document covers Sentinel-2 L2A optical acquisition. Temporal scalar change detection (`1.1-E`, `app/eo/change.py`) and the Sentinel-1 SAR readiness descriptor (`1.1-F`, `app/eo/connectors/s1_radar.py`) have code-ready foundations, but neither emits live observations nor radar measurements; see the status table in `MISSION_11_EARTH_OBSERVATION_BLUEPRINT.md`.  
 > **Language Policy:** Strict English-only across code, APIs, errors, UI, and documentation.
 
 ---

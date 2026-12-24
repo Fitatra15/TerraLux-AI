@@ -12,7 +12,7 @@ pinned: false
 ### Sovereign, explainable, multimodal agronomic decision support
 **Grand Duchy of Luxembourg (temperate) & Republic of Madagascar — Diana Region (tropical)**
 
-[![Test Suite](https://img.shields.io/badge/pytest-179%20passed%20/%202%20skipped-brightgreen.svg)]()
+[![Test Suite](https://img.shields.io/badge/pytest-191%20passed%20/%202%20skipped%20(local)-blue.svg)]()
 [![Backtest latest run](https://img.shields.io/badge/Backtest%20latest%20run-Top--3%2047.6%25%20(below%2070%25%20pilot%20threshold)-orange.svg)]()
 [![Guardrails](https://img.shields.io/badge/Agronomic%20guardrails-rule%20based-blue.svg)]()
 [![Hosting](https://img.shields.io/badge/demo-Render%20free%20SQLite%20ephemeral-orange.svg)]()

@@ -67,7 +67,7 @@ def _validate_filename_extension(filename: Optional[str]) -> Optional[str]:
         if f".{part}" in _DANGEROUS_EXTENSIONS:
             raise HTTPException(
                 status_code=400,
-                detail="Nom de fichier refusé : extension potentiellement dangereuse détectée.",
+                detail="File name rejected: potentially dangerous extension detected.",
             )
 
     final_ext = f".{parts[-1]}"
@@ -79,7 +79,7 @@ def _validate_filename_extension(filename: Optional[str]) -> Optional[str]:
         accepted = ", ".join(sorted(allowed_exts))
         raise HTTPException(
             status_code=415,
-            detail=f"Extension de fichier non autorisée ({final_ext}). Formats acceptés : {accepted}.",
+            detail=f"Unauthorized file extension ({final_ext}). Accepted formats: {accepted}.",
         )
     return final_ext
 
@@ -100,7 +100,7 @@ def _validate_declared_mime(content_type: Optional[str]) -> Optional[str]:
         accepted = ", ".join(sorted(allowed_mimes))
         raise HTTPException(
             status_code=415,
-            detail=f"Type MIME non autorisé ({normalized}). Formats acceptés : {accepted}.",
+            detail=f"Unauthorized MIME type ({normalized}). Accepted formats: {accepted}.",
         )
     return normalized
 
@@ -125,7 +125,7 @@ async def read_upload_limited(
             limit_mb = round(limit / (1024 * 1024), 2)
             raise HTTPException(
                 status_code=413,
-                detail=f"Fichier trop volumineux. Taille maximale autorisée : {limit_mb} Mo.",
+                detail=f"File too large. Maximum allowed size: {limit_mb} MB.",
             )
         chunks.append(chunk)
     return b"".join(chunks)
@@ -169,7 +169,7 @@ def validate_and_sanitize_image(
     Retourne : ``(sanitized_bytes, canonical_ext, media_type)``.
     """
     if not data:
-        raise HTTPException(status_code=400, detail="Le fichier image est vide.")
+        raise HTTPException(status_code=400, detail="The image file is empty.")
 
     if len(data) > settings.MAX_UPLOAD_SIZE_BYTES:
         limit_mb = round(settings.MAX_UPLOAD_SIZE_BYTES / (1024 * 1024), 2)
@@ -187,7 +187,7 @@ def validate_and_sanitize_image(
         accepted = ", ".join(sorted(allowed))
         raise HTTPException(
             status_code=415,
-            detail=f"Signature de fichier image invalide ou non prise en charge. Formats acceptés : {accepted}.",
+            detail=f"Invalid or unsupported image file signature. Accepted formats: {accepted}.",
         )
 
     pixel_limit = max_pixels if max_pixels is not None else settings.MAX_IMAGE_PIXELS
@@ -203,16 +203,16 @@ def validate_and_sanitize_image(
                 detected_fmt = (verify_img.format or "").upper()
                 width, height = verify_img.size
                 if width <= 0 or height <= 0:
-                    raise HTTPException(status_code=400, detail="Dimensions d'image invalides.")
+                    raise HTTPException(status_code=400, detail="Invalid image dimensions.")
                 if width * height > pixel_limit:
                     raise HTTPException(
                         status_code=400,
-                        detail=f"Résolution d'image excessive ({width}x{height}). Limite maximale : {pixel_limit} pixels.",
+                        detail=f"Excessive image resolution ({width}x{height}). Maximum: {pixel_limit} pixels.",
                     )
                 if detected_fmt not in allowed or detected_fmt != magic_fmt:
                     raise HTTPException(
                         status_code=415,
-                        detail="Incohérence entre le contenu réel et le format d'image attendu.",
+                        detail="Mismatch between actual content and the expected image format.",
                     )
                 verify_img.verify()
 
@@ -220,12 +220,12 @@ def validate_and_sanitize_image(
             if declared_ext and declared_ext not in meta["extensions"]:
                 raise HTTPException(
                     status_code=415,
-                    detail="Incohérence entre l'extension du fichier et le format d'image réel.",
+                    detail="Mismatch between file extension and the actual image format.",
                 )
             if declared_mime and declared_mime not in meta["mime_aliases"]:
                 raise HTTPException(
                     status_code=415,
-                    detail="Incohérence entre le type MIME déclaré et le format d'image réel.",
+                    detail="Mismatch between declared MIME type and the actual image format.",
                 )
 
             # Passe 2 : décodage intégral, transposition d'orientation et ré-encodage haute qualité sans EXIF
@@ -252,7 +252,7 @@ def validate_and_sanitize_image(
                         method=4,
                     )
                 else:
-                    raise HTTPException(status_code=415, detail="Format d'image non pris en charge.")
+                    raise HTTPException(status_code=415, detail="Unsupported image format.")
 
                 sanitized_bytes = output.getvalue()
                 return sanitized_bytes, meta["ext"], meta["media_type"]
@@ -262,11 +262,11 @@ def validate_and_sanitize_image(
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise HTTPException(
             status_code=400,
-            detail=f"Image refusée : résolution supérieure à la limite autorisée ({pixel_limit} pixels).",
+            detail=f"Image rejected: resolution above the allowed limit ({pixel_limit} pixels).",
         )
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
         logger.warning("Invalid image upload rejected: %s", exc)
-        raise HTTPException(status_code=400, detail="Fichier image corrompu ou invalide.")
+        raise HTTPException(status_code=400, detail="Corrupted or invalid image file.")
     finally:
         Image.MAX_IMAGE_PIXELS = previous_max_pixels
 

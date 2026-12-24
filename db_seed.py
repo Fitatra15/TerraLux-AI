@@ -252,7 +252,7 @@ def seed_database(dry_run: bool = False):
                 if info["country"] == "MDG":
                     db.add(Event(
                         parcel_id=parcel.id,
-                        type="Cyclone Gamane (Catégorie 2)",
+                        type="Cyclone Gamane (Category 2)",
                         start_date=date(2024, 3, 27),
                         end_date=date(2024, 3, 29),
                         source="NOAA IBTrACS",
@@ -260,7 +260,7 @@ def seed_database(dry_run: bool = False):
                     ))
                     db.add(Event(
                         parcel_id=parcel.id,
-                        type="Sécheresse agricole tardive",
+                        type="Late agricultural drought",
                         start_date=date(2022, 9, 1),
                         end_date=date(2022, 11, 15),
                         source="NASA POWER",
@@ -269,7 +269,7 @@ def seed_database(dry_run: bool = False):
                 else:
                     db.add(Event(
                         parcel_id=parcel.id,
-                        type="Sécheresse estivale et canicule",
+                        type="Summer drought and heatwave",
                         start_date=date(2022, 6, 20),
                         end_date=date(2022, 8, 25),
                         source="NASA POWER",
@@ -277,10 +277,10 @@ def seed_database(dry_run: bool = False):
                     ))
                     db.add(Event(
                         parcel_id=parcel.id,
-                        type="Inondations historiques de l'Alzette",
+                        type="Historic Alzette flooding",
                         start_date=date(2021, 7, 13),
                         end_date=date(2021, 7, 16),
-                        source="Administration de la gestion de l'eau (LUX)",
+                        source="Water administration (LUX)",
                         confidence=0.99
                     ))
 

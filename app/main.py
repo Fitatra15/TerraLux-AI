@@ -68,7 +68,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="Système d'aide à la décision agronomique explicable, multimodal et contextuel (Luxembourg & Madagascar - Diana).",
+    description="Explainable, multimodal, context-aware agronomic decision-support platform (Luxembourg & Madagascar — Diana).",
     lifespan=lifespan
 )
 
@@ -907,7 +907,7 @@ def parcel_market_risk(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Évalue le risque de marché d'une culture sur la parcelle."""
+    """Assess the market risk of a crop on the parcel."""
     from app.economics import assess_market_risk
     parcel = require_parcel_owner(id, current_user, db)
     return assess_market_risk(parcel.id, crop_name, db)
@@ -962,23 +962,23 @@ def parcel_events(
         return [
             EventOut(
                 id="ev-cyc-gamane",
-                type="Cyclone tropical Gamane (Catégorie 2)",
+                type="Tropical Cyclone Gamane (Category 2)",
                 start="2024-03-27",
                 end="2024-03-29",
-                source="NOAA IBTrACS / Météo Madagascar",
+                source="NOAA IBTrACS / Meteo Madagascar",
                 confidence=0.98
             ),
             EventOut(
                 id="ev-drought-2022",
-                type="Sécheresse agronomique pré-hivernale",
+                type="Pre-season agricultural drought",
                 start="2022-09-01",
                 end="2022-11-20",
-                source="NASA POWER (Déficit pluviométrique -42%)",
+                source="NASA POWER (rainfall deficit -42%)",
                 confidence=0.92
             ),
             EventOut(
                 id="ev-cyc-batsirai",
-                type="Vents violents et inondation résiduelle (Batsirai)",
+                type="Gale-force winds and residual flooding (Batsirai)",
                 start="2022-02-05",
                 end="2022-02-08",
                 source="NOAA IBTrACS",
@@ -989,18 +989,18 @@ def parcel_events(
         return [
             EventOut(
                 id="ev-lux-drought-2022",
-                type="Sécheresse estivale historique et stress thermique",
+                type="Historic summer drought and heat stress",
                 start="2022-06-15",
                 end="2022-08-30",
-                source="NASA POWER (Température max > 36°C, GWETROOT < 0.15)",
+                source="NASA POWER (max temperature > 36°C, GWETROOT < 0.15)",
                 confidence=0.95
             ),
             EventOut(
                 id="ev-lux-flood-2021",
-                type="Précipitations extrêmes et saturation des sols",
+                type="Extreme rainfall and soil saturation",
                 start="2021-07-13",
                 end="2021-07-16",
-                source="NASA POWER / Administration de la gestion de l'eau",
+                source="NASA POWER / Water administration (LUX)",
                 confidence=0.99
             )
         ]
@@ -1138,7 +1138,7 @@ def chat_feedback_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Enregistre l'évaluation utilisateur d'une réponse de l'assistant (Prompt 7)."""
+    """Persist a user rating for an assistant answer (Prompt 7)."""
     msg = db.query(ChatMessage).filter(ChatMessage.id == feedback_data.message_id).first()
     if not msg:
         raise HTTPException(status_code=404, detail="Message not found for this feedback.")
@@ -1160,7 +1160,7 @@ def get_chat_session(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Récupère l'historique complet d'une session de conversation appartenant à l'utilisateur."""
+    """Return the full conversation history of a session owned by the user."""
     return require_chat_session_owner(session_id, current_user, db)
 
 # -------------------------------------------------------------
@@ -1194,7 +1194,7 @@ def get_crop_detail(id: str, db: Session = Depends(get_db)):
         name_en="Upland Rice",
         scientific_name="Oryza sativa",
         family="Poaceae",
-        type="Céréale",
+        type="Cereal",
         temp_min=20.0,
         temp_max=35.0,
         rain_min=900.0,
@@ -1529,7 +1529,7 @@ def trigger_backtest(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Lance un protocole de backtesting certifié sur le jeu de données de vérité terrain."""
+    """Run the certified backtesting protocol on the ground-truth evaluation dataset."""
     from backtest import run_backtesting
     try:
         results = run_backtesting(db, engine_version=engine_version)
@@ -1542,7 +1542,7 @@ def get_backtest_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Retourne l'historique de tous les runs d'évaluation et de backtesting."""
+    """Return the history of all evaluation and backtesting runs."""
     from app.models import BacktestRun
     runs = db.query(BacktestRun).order_by(BacktestRun.run_at.desc()).limit(20).all()
     return [
@@ -1566,7 +1566,7 @@ def get_backtest_report(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Retourne le rapport HTML autonome d'un run de backtesting."""
+    """Return the standalone HTML report for a backtesting run."""
     from app.models import BacktestRun
     from fastapi.responses import FileResponse, HTMLResponse
     run = db.query(BacktestRun).filter(BacktestRun.id == run_id).first()
@@ -1603,7 +1603,7 @@ def create_or_update_passport(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Génère le Passeport de Résilience certifié pour une parcelle (Prompt 9)."""
+    """Generate the certified Resilience Passport for a parcel (Prompt 9)."""
     parcel = require_parcel_owner(parcel_id, current_user, db)
     from app.passport_generator import compute_resilience_passport
     try:

@@ -1,32 +1,33 @@
 """
-TerraLux AI — Référentiel SIG Complet (Luxembourg & Madagascar - Diana)
-Contient :
-1. Luxembourg : 2 régions (Oesling, Gutland), 12 cantons, 100+ communes (avec les 12 villes officielles), et localités avec lat/lon
-2. Madagascar (Diana) : Région Diana, 5 cantons/districts (Antsiranana I, Antsiranana II, Ambanja, Ambilobe, Nosy Be),
-   toutes les communes et localités avec lat/lon
+TerraLux AI — Complete geospatial reference (Luxembourg & Madagascar — Diana).
+Contents:
+1. Luxembourg: 2 regions (Oesling, Gutland), 12 cantons, 100+ communes (including
+   the 12 official cities), and localities with lat/lon.
+2. Madagascar (Diana): Diana region, 5 districts (Antsiranana I, Antsiranana II,
+   Ambanja, Ambilobe, Nosy Be), communes and localities with lat/lon.
 """
 
 GEO_REGIONS = [
     {
         "name": "Oesling",
         "country": "LUX",
-        "description": "Plateau ardennais septentrional du Luxembourg (400-560m). Climat rude et frais, sols schisto-quartziteux (Cambisols dystriques).",
+        "description": "Northern Ardennes plateau of Luxembourg (400–560 m). Cool, harsh climate; schistose-quartzitic soils (dystric Cambisols).",
         "typical_ph": 5.9,
-        "soil_type": "Sols schisteux et quartziteux ardennais (Cambisols dystriques)"
+        "soil_type": "Ardennes schist and quartzite soils (dystric Cambisols)"
     },
     {
         "name": "Gutland",
         "country": "LUX",
-        "description": "Région centre et sud du Luxembourg (130-350m). Climat tempéré, sols marno-calcaires et alluviaux (Cambisols calcaro-eutriques, Luvisols).",
+        "description": "Central and southern Luxembourg region (130–350 m). Temperate climate; marly-limestone and alluvial soils (eutric calcaric Cambisols, Luvisols).",
         "typical_ph": 6.7,
-        "soil_type": "Sols marno-calcaires et alluviaux fertiles (Cambisols calcaro-eutriques / Luvisols)"
+        "soil_type": "Fertile marly-limestone and alluvial soils (eutric calcaric Cambisols / Luvisols)"
     },
     {
         "name": "Diana",
         "country": "MDG",
-        "description": "Région septentrionale de Madagascar (Antsiranana, Ambanja, Ambilobe, Nosy Be). Climat tropical chaud et humide, sols Ferralsols et Vertisols.",
+        "description": "Northern Madagascar region (Antsiranana, Ambanja, Ambilobe, Nosy Be). Hot and humid tropical climate; Ferralsol and Vertisol soils.",
         "typical_ph": 5.8,
-        "soil_type": "Ferralsols rhodi-lixiques tropicaux et Vertisols alluviaux"
+        "soil_type": "Tropical rhodi-leptic Ferralsols and alluvial Vertisols"
     }
 ]
 
