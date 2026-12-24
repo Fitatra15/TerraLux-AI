@@ -26,6 +26,12 @@ export default function EarthObservationPanel({ parcelId, hasGeometry }) {
   const [observations, setObservations] = useState([]);
   const [loadingObs, setLoadingObs] = useState(false);
 
+  const [olderObsId, setOlderObsId] = useState('');
+  const [newerObsId, setNewerObsId] = useState('');
+  const [comparing, setComparing] = useState(false);
+  const [compareResult, setCompareResult] = useState(null);
+  const [compareError, setCompareError] = useState(null);
+
   const loadStatusAndObservations = useCallback(async () => {
     try {
       const statusRes = await apiClient.get('/eo/status');
@@ -37,7 +43,15 @@ export default function EarthObservationPanel({ parcelId, hasGeometry }) {
     setLoadingObs(true);
     try {
       const obsRes = await apiClient.get(`/parcels/${parcelId}/eo/observations`);
-      setObservations(Array.isArray(obsRes.data?.observations) ? obsRes.data.observations : []);
+      const rows = Array.isArray(obsRes.data?.observations) ? obsRes.data.observations : [];
+      setObservations(rows);
+      const eligible = rows
+        .filter((o) => o.data_status === 'REAL' && o.quality_status === 'VALID')
+        .sort((a, b) => String(a.acquired_at).localeCompare(String(b.acquired_at)));
+      if (eligible.length >= 2) {
+        setOlderObsId(eligible[0].id);
+        setNewerObsId(eligible[eligible.length - 1].id);
+      }
     } catch {
       setObservations([]);
     } finally {
@@ -104,7 +118,33 @@ export default function EarthObservationPanel({ parcelId, hasGeometry }) {
     }
   };
 
+  const handleCompareObservations = async (e) => {
+    e.preventDefault();
+    if (!olderObsId || !newerObsId || olderObsId === newerObsId) {
+      setCompareError('Select two different valid observations of the same index.');
+      setCompareResult(null);
+      return;
+    }
+    setComparing(true);
+    setCompareError(null);
+    setCompareResult(null);
+    try {
+      const res = await apiClient.post(`/parcels/${parcelId}/eo/compare`, {
+        older_observation_id: olderObsId,
+        newer_observation_id: newerObsId,
+      });
+      setCompareResult(res.data);
+    } catch (err) {
+      setCompareError(err?.response?.data?.detail || 'Temporal comparison could not be computed.');
+    } finally {
+      setComparing(false);
+    }
+  };
+
   const acqConnected = Boolean(eoStatus?.satellite_acquisition_connected);
+  const comparableObservations = observations.filter(
+    (o) => o.data_status === 'REAL' && o.quality_status === 'VALID'
+  );
 
   return (
     <section className="bg-white rounded-3xl p-6 border border-gray-200 shadow-sm space-y-5">
@@ -336,6 +376,92 @@ export default function EarthObservationPanel({ parcelId, hasGeometry }) {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+      {/* Mission 1.1-E: Scalar temporal comparison */}
+      <div className="space-y-2 pt-2 border-t border-gray-100">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+          Temporal Comparison (scalar indices; pixel differencing not available)
+        </div>
+        {comparableObservations.length < 2 ? (
+          <p className="text-xs text-gray-500 bg-gray-50 border border-dashed border-gray-200 rounded-xl p-3">
+            At least two REAL, VALID observations of the same index are required before a temporal
+            comparison can be computed. No synthetic change signal is displayed.
+          </p>
+        ) : (
+          <form onSubmit={handleCompareObservations} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-600 mb-1">Earlier observation</label>
+              <select
+                value={olderObsId}
+                onChange={(e) => setOlderObsId(e.target.value)}
+                className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs bg-white"
+              >
+                {comparableObservations.map((o) => (
+                  <option key={`old-${o.id}`} value={o.id}>
+                    {o.index_name} • {o.acquired_at?.slice(0, 10)} • mean {o.stats?.mean ?? '—'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-600 mb-1">Later observation</label>
+              <select
+                value={newerObsId}
+                onChange={(e) => setNewerObsId(e.target.value)}
+                className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs bg-white"
+              >
+                {comparableObservations.map((o) => (
+                  <option key={`new-${o.id}`} value={o.id}>
+                    {o.index_name} • {o.acquired_at?.slice(0, 10)} • mean {o.stats?.mean ?? '—'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={comparing || !olderObsId || !newerObsId}
+              className="px-4 py-2.5 rounded-xl bg-forest hover:bg-forest-dark disabled:opacity-50 text-sand text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              {comparing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              <span>Compare</span>
+            </button>
+          </form>
+        )}
+
+        {compareError && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">{compareError}</div>
+        )}
+
+        {compareResult && (
+          <div className="p-3.5 rounded-2xl border border-gray-200 bg-gray-50 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-bold text-forest">
+                {compareResult.index_name || 'INDEX'} • {compareResult.comparison_status}
+              </span>
+              <ProvenanceBadge
+                provenance={compareResult.provenance}
+                status={compareResult.eligible ? 'REAL' : 'UNAVAILABLE'}
+                theme="light"
+              />
+            </div>
+            {compareResult.eligible ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-gray-700">
+                <div>Δ mean: <b>{compareResult.delta_mean?.toFixed(3) ?? '—'}</b></div>
+                <div>Δ median: <b>{compareResult.delta_median?.toFixed(3) ?? '—'}</b></div>
+                <div>Gap (days): <b>{compareResult.gap_days ?? '—'}</b></div>
+                <div>Alert candidate: <b>{compareResult.alert_candidate ? 'YES' : 'no'}</b></div>
+              </div>
+            ) : (
+              <ul className="list-disc pl-5 text-gray-600 space-y-0.5">
+                {(compareResult.reasons || []).map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+            )}
+            <p className="text-[10px] text-gray-500">
+              Scalar mean/median deltas only. Pixel-level vegetation change requires acquired rasters and
+              external field inspection before any agronomic alert.
+            </p>
           </div>
         )}
       </div>

@@ -25,6 +25,7 @@ from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
     ParcelCreate, ParcelOut, ParcelGeometryUpdate, ParcelGeometryOut,
     EOAcquisitionRequest,
+    EOCompareRequest,
     ParcelPhotoOut, ParcelPhotoItemOut,
     RecommendationResponse, CropRecommendationItem,
     EventOut, SoilProfileResponse, SoilPropertyItem,
@@ -106,9 +107,11 @@ def eo_status(current_user: User = Depends(get_current_user)):
         list_supported_indices,
     )
     from app.eo.connectors.cdse_auth import is_cdse_configured
+    from app.eo.connectors.s1_radar import describe_s1_readiness
     from app.provenance import DataStatus, build_provenance
 
     cdse_ready = is_cdse_configured()
+    s1 = describe_s1_readiness()
     durable_storage = (settings.STORAGE_BACKEND or "local").strip().lower() == "s3"
     acq_status = "CONFIGURED" if cdse_ready else "UNAVAILABLE"
 
@@ -141,6 +144,7 @@ def eo_status(current_user: User = Depends(get_current_user)):
         "durable_raster_storage": durable_storage,
         "supported_indices": list_supported_indices(),
         "scl_policy": describe_scl_policy(),
+        "sentinel1_sar": s1,
         "message": (
             "CDSE Sentinel-2 L2A acquisition configured. Only scalar metrics are stored until S3/MinIO is enabled."
             if cdse_ready
@@ -219,6 +223,39 @@ def request_parcel_eo_acquisition(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except CdseError as exc:
         raise HTTPException(status_code=exc.http_status, detail=str(exc))
+
+@router.post("/parcels/{id}/eo/compare", tags=["Earth Observation"])
+def compare_parcel_eo_observations(
+    id: str,
+    payload: EOCompareRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Mission 1.1-E: scalar temporal comparison between two REAL, VALID observations
+    of the same owned parcel and index. Pixel-level differencing is out of scope
+    until rasters are acquired and durably stored.
+    """
+    from app.eo.change import compare_observations
+    from app.models import EOObservation
+
+    parcel = require_parcel_owner(id, current_user, db)
+    older = (
+        db.query(EOObservation)
+        .filter(EOObservation.id == payload.older_observation_id, EOObservation.parcel_id == parcel.id)
+        .first()
+    )
+    newer = (
+        db.query(EOObservation)
+        .filter(EOObservation.id == payload.newer_observation_id, EOObservation.parcel_id == parcel.id)
+        .first()
+    )
+    if not older or not newer:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="One or both EO observations were not found for this parcel.",
+        )
+    return compare_observations(older, newer)
 
 @router.get("/parcels/{id}/eo/observations", tags=["Earth Observation"])
 def list_parcel_eo_observations(
@@ -350,13 +387,34 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
     return {"user_id": new_user.id}
 
 @router.post("/auth/login", response_model=TokenResponse, tags=["Auth"])
-def login(credentials: UserLogin, db: Session = Depends(get_db)):
+def login(credentials: UserLogin, request: Request, db: Session = Depends(get_db)):
+    from app.security_rate_limit import record_failure, record_success, rejection_info
+
+    client_host = request.client.host if request.client else "unknown"
+    throttle_key = f"{(credentials.email or '').lower()}|{client_host}"
+
+    locked, retry_after = rejection_info(throttle_key)
+    if locked:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many failed login attempts. Retry after {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = db.query(User).filter(User.email == credentials.email).first()
     if not user or not verify_password(credentials.password, user.password_hash):
+        locked, retry_after = record_failure(throttle_key)
+        if locked:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Too many failed login attempts. Retry after {retry_after} seconds.",
+                headers={"Retry-After": str(retry_after)},
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials."
         )
+    record_success(throttle_key)
     token = create_access_token(data={"sub": user.id, "role": user.role})
     return TokenResponse(access_token=token, token_type="bearer", user_id=user.id, role=user.role)
 

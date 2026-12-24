@@ -5,7 +5,7 @@ from datetime import datetime, date
 # --- Health ---
 class HealthResponse(BaseModel):
     status: str = "ok"
-    version: str = "1.0.0"
+    version: str = "2.0.0"
 
 # --- Auth ---
 class UserRegister(BaseModel):
@@ -73,6 +73,10 @@ class EOAcquisitionRequest(BaseModel):
     max_cloud_cover_pct: float = Field(default=60.0, ge=0.0, le=100.0)
     indices: List[str] = Field(default_factory=lambda: ["NDVI", "NDMI", "NDWI", "EVI"])
     force_refresh: bool = False
+
+class EOCompareRequest(BaseModel):
+    older_observation_id: str
+    newer_observation_id: str
 
 class ParcelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
