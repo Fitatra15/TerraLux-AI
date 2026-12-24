@@ -19,7 +19,7 @@ from app.models import (
     User, Parcel, ParcelPhoto, Observation, Event, SoilProfile,
     Plant, PlantCountry, CropHistory, Recommendation, Disease, DiseaseRisk,
     Alert, ReforestationZone, ChatSession, ChatMessage, ChatFeedback,
-    RuptureZone, AgentTrace
+    RuptureZone, AgentTrace, TwinScenario
 )
 from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
@@ -1386,6 +1386,120 @@ def agent_traces(
             for r in rows
         ]
     }
+
+# -------------------------------------------------------------
+# Mission 1.7 — Digital Twin scenarios and comparison
+# -------------------------------------------------------------
+@router.post("/parcels/{parcel_id}/twin/scenarios", tags=["DigitalTwin"])
+def create_twin_scenario(
+    parcel_id: str,
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.digital_twin import run_scenario, SCENARIO_TYPES
+
+    parcel = require_parcel_owner(parcel_id, current_user, db)
+    scenario_type = str(payload.get("scenario_type") or "").strip()
+    if scenario_type not in SCENARIO_TYPES:
+        raise HTTPException(status_code=400, detail=f"scenario_type must be one of {sorted(SCENARIO_TYPES)}.")
+    result = run_scenario(
+        parcel,
+        db,
+        scenario_type,
+        name=payload.get("name"),
+        overrides=payload.get("overrides"),
+        target_plant_id=payload.get("target_plant_id"),
+    )
+    row = TwinScenario(
+        parcel_id=parcel.id,
+        user_id=current_user.id,
+        name=result["name"],
+        scenario_type=scenario_type,
+        assumptions_json=result["assumptions"],
+        result_json=result,
+        conclusion_status="SIMULATED",
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    result["id"] = row.id
+    result["created_at"] = row.created_at.isoformat() if row.created_at else None
+    return result
+
+
+@router.get("/parcels/{parcel_id}/twin/scenarios", tags=["DigitalTwin"])
+def list_twin_scenarios(
+    parcel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    parcel = require_parcel_owner(parcel_id, current_user, db)
+    rows = (
+        db.query(TwinScenario)
+        .filter(TwinScenario.parcel_id == parcel.id, TwinScenario.user_id == current_user.id)
+        .order_by(TwinScenario.created_at.desc())
+        .all()
+    )
+    return {
+        "scenarios": [
+            {
+                "id": r.id,
+                "name": r.name,
+                "scenario_type": r.scenario_type,
+                "conclusion_status": r.conclusion_status,
+                "summary": r.result_json.get("summary", {}),
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.get("/twin/scenarios/{scenario_id}", tags=["DigitalTwin"])
+def get_twin_scenario(
+    scenario_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    row = db.query(TwinScenario).filter(TwinScenario.id == scenario_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Scenario not found.")
+    if row.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied to this scenario.")
+    result = dict(row.result_json)
+    result["id"] = row.id
+    result["created_at"] = row.created_at.isoformat() if row.created_at else None
+    return result
+
+
+@router.post("/parcels/{parcel_id}/twin/compare", tags=["DigitalTwin"])
+def compare_twin_scenarios(
+    parcel_id: str,
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.digital_twin import compare_scenarios
+
+    parcel = require_parcel_owner(parcel_id, current_user, db)
+    scenario_ids = payload.get("scenario_ids") or []
+    if not isinstance(scenario_ids, list) or len(scenario_ids) < 2:
+        raise HTTPException(status_code=400, detail="Provide at least two scenario_ids.")
+    rows = (
+        db.query(TwinScenario)
+        .filter(
+            TwinScenario.id.in_(scenario_ids),
+            TwinScenario.parcel_id == parcel.id,
+            TwinScenario.user_id == current_user.id,
+        )
+        .all()
+    )
+    if len(rows) != len(set(scenario_ids)):
+        raise HTTPException(status_code=403, detail="One or more scenarios are not owned by this user.")
+    ordered = sorted(rows, key=lambda r: scenario_ids.index(r.id))
+    comparison = compare_scenarios([dict(r.result_json, id=r.id) for r in ordered])
+    return comparison
 
 # -------------------------------------------------------------
 # 10. Crop Details (Fiche Plante)

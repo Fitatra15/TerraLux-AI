@@ -524,3 +524,20 @@ class AgentTrace(Base):
     trace_json = Column(JSON, nullable=False)
     summary = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_utcnow_naive, nullable=False, index=True)
+
+
+# =====================================================================
+# Mission 1.7 — Digital Twin persisted scenarios
+# =====================================================================
+class TwinScenario(Base):
+    __tablename__ = "twin_scenarios"
+
+    id = IdColumn()
+    parcel_id = Column(String(36), ForeignKey("parcels.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String(140), nullable=False)
+    scenario_type = Column(String(24), nullable=False)  # baseline|drought|cyclone|crop_swap|price_shock
+    assumptions_json = Column(JSON, nullable=False)
+    result_json = Column(JSON, nullable=False)
+    conclusion_status = Column(String(20), nullable=False, default="SIMULATED")
+    created_at = Column(DateTime, default=_utcnow_naive, nullable=False, index=True)

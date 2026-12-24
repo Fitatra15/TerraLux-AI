@@ -16,6 +16,7 @@ import AuthenticatedImage from '../components/AuthenticatedImage';
 import ProvenanceBadge from '../components/ProvenanceBadge';
 import EarthObservationPanel from '../components/EarthObservationPanel';
 import ClimatePanel from '../components/ClimatePanel';
+import DigitalTwinPanel from '../components/DigitalTwinPanel';
 import ParcelMapDrawer, { geoJsonToLeafletPolygons } from '../components/ParcelMapDrawer';
 import { 
   getNasaGibsTileUrl, 
@@ -856,6 +857,9 @@ export default function ParcelDetail() {
 
       {/* Mission 1.1-C — Real Sentinel-2 L2A Earth Observation Panel */}
       <ClimatePanel parcelId={id} />
+
+      {/* Mission 1.7 — Digital Twin scenario simulations (SIMULATED) */}
+      <DigitalTwinPanel parcelId={id} />
 
       <EarthObservationPanel parcelId={id} hasGeometry={Boolean(geometryInfo?.has_geometry)} />
 
