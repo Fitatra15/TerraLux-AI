@@ -909,6 +909,7 @@ def parcel_recommendations(
 @router.get("/parcels/{id}/economics", tags=["Agronomy", "Economics"])
 def parcel_economics(
     id: str,
+    live_prices: bool = Query(False, description="Attach Mission 1.4 live quotes when a provider is configured"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -916,11 +917,54 @@ def parcel_economics(
     from app.economics import calculate_expected_yield
     from app.provenance import build_economics_provenance
     parcel = require_parcel_owner(id, current_user, db)
-    res = calculate_expected_yield(parcel.id, db)
+    res = calculate_expected_yield(parcel.id, db, live_prices=live_prices)
     if "error" in res:
         raise HTTPException(status_code=404, detail=res["error"])
     res["provenance"] = build_economics_provenance(res)
     return res
+
+@router.get("/parcels/{id}/market/prices", tags=["Economics", "Market Intelligence"])
+def parcel_market_prices(
+    id: str,
+    crop_id: Optional[str] = Query(None),
+    include_estimate: bool = Query(True),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Mission 1.4: REAL live quote with acquisition timestamp, optional ESTIMATED reference band."""
+    parcel = require_parcel_owner(id, current_user, db)
+    from app.market_service import get_crop_price_quote
+
+    plant = None
+    if crop_id:
+        plant = db.query(Plant).filter(Plant.id == crop_id).first()
+        if not plant:
+            raise HTTPException(status_code=404, detail="Crop not found.")
+    else:
+        top = (
+            db.query(Recommendation)
+            .filter(Recommendation.parcel_id == parcel.id)
+            .order_by(Recommendation.score.desc())
+            .first()
+        )
+        plant = top.plant if top else None
+    if plant is None:
+        return {
+            "data_status": "UNAVAILABLE",
+            "message": "No permitted crop selected for this parcel; run recommendations first.",
+            "provenance": [],
+        }
+    return get_crop_price_quote(plant, parcel.country or "MDG", include_estimate=include_estimate)
+
+@router.get("/market/fx", tags=["Economics", "Market Intelligence"])
+def market_fx(
+    base: str = Query("EUR"),
+    target: str = Query("MGA"),
+    current_user: User = Depends(get_current_user)
+):
+    """Mission 1.4: live FX rate when a provider is reachable; ESTIMATED static band otherwise."""
+    from app.market_service import fetch_fx_rate
+    return fetch_fx_rate(base, target)
 
 @router.get("/parcels/{id}/market-risk", tags=["Agronomy", "Economics"])
 def parcel_market_risk(
@@ -932,7 +976,10 @@ def parcel_market_risk(
     """Assess the market risk of a crop on the parcel."""
     from app.economics import assess_market_risk
     parcel = require_parcel_owner(id, current_user, db)
-    return assess_market_risk(parcel.id, crop_name, db)
+    try:
+        return assess_market_risk(parcel.id, crop_name, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 @router.get("/parcels/{id}/report.pdf", tags=["Agronomy"])
 def parcel_pdf_report(

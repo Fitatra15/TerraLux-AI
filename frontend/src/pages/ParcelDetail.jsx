@@ -444,6 +444,18 @@ export default function ParcelDetail() {
                             <span className="text-gray-500">Input Costs:</span>
                             <span className="font-medium text-gray-600">{item.input_cost_total_eur.toLocaleString()} €</span>
                           </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-gray-500">Price signal:</span>
+                            <span className="font-medium text-gray-600 flex items-center gap-1.5">
+                              {item.market_quote?.live_quote
+                                ? `${item.market_quote.live_quote.price} ${item.market_quote.live_quote.currency}/t`
+                                : `${item.price_eur_t} €/t band`}
+                              <ProvenanceBadge
+                                status={item.market_quote?.live_quote ? 'REAL' : 'ESTIMATED'}
+                                theme="light"
+                              />
+                            </span>
+                          </div>
                           <div className="flex justify-between border-t border-gray-200/80 pt-1">
                             <span className="font-medium text-gray-700">Estimated Net Margin:</span>
                             <span className={`font-bold ${item.net_margin_eur >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>

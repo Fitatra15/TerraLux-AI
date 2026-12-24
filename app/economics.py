@@ -275,13 +275,17 @@ def get_crop_economic_data(plant: Plant, country: str) -> Dict[str, Any]:
 
 def assess_market_risk(parcel_id: str, crop_name: str, db: Session) -> Dict[str, Any]:
     """
-    Retourne le niveau de risque de marché (Faible/Moyen/Élevé) basé sur la volatilité des prix
-    et l'inflation des coûts d'intrants pour une culture donnée sur la parcelle.
+    Market-risk level (Low/Medium/High) from indicative price volatility and input-cost
+    inflation for a crop on a parcel.
+
+    Honesty rule (Mission 1.4): an unknown parcel ID raises an explicit error; there is
+    no fallback to a default country that could attach risk evidence to the wrong parcel.
     """
     parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
-    country = parcel.country if parcel else "LUX"
-    if not country or country == "UNKNOWN":
-        country = "MDG" if (parcel and parcel.latitude < 0) else "LUX"
+    if not parcel:
+        raise ValueError(f"Parcel ID '{parcel_id}' not found; market risk cannot be assessed.")
+
+    country = parcel.country or ("MDG" if parcel.latitude < 0 else "LUX")
 
     ctry_key = "LUX" if country == "LUX" else "MDG"
     ctry_data = MARKET_RISK_KNOWLEDGE.get(ctry_key, MARKET_RISK_KNOWLEDGE["LUX"])
@@ -313,7 +317,7 @@ def assess_market_risk(parcel_id: str, crop_name: str, db: Session) -> Dict[str,
         "inflation_context": INFLATION_EN.get(ctry_key, ctry_data["inflation_context"]),
         "market_justification": JUSTIFICATION_EN.get(french_name, data["justification"]),
         "safer_alternative": _crop_label(data["safer_alternative"]),
-        "data_status": "INTERNAL_ESTIMATE",
+        "data_status": "ESTIMATED",
         "sources": [
             "Statec & Ministry of Agriculture (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT & DRAE Diana (Madagascar) 2025-2026",
             "FAO ECOCROP & international agricultural reference markets (indicative, not a live quote)"
@@ -321,7 +325,7 @@ def assess_market_risk(parcel_id: str, crop_name: str, db: Session) -> Dict[str,
     }
 
 
-def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
+def calculate_expected_yield(parcel_id: str, db: Session, *, live_prices: bool = False) -> Dict[str, Any]:
     """
     Estimated yield (t/ha), total production (t), gross revenue (EUR / MGA) and
     net margin for each recommended crop on the parcel's actual area.
@@ -329,6 +333,8 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
     Honesty rule (R-07): an unknown parcel ID returns an explicit error. There is
     deliberately no ``db.query(Parcel).first()`` fallback that would attach economic
     estimates to an arbitrary, possibly foreign, parcel.
+    When ``live_prices=True``, Mission 1.4 live quotes are attached per crop; failure
+    leaves the ESTIMATED reference band untouched and never blocks the estimate.
     """
     parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
     if not parcel:
@@ -361,6 +367,15 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
         total_prod_t = round(yield_t_ha * area_ha, 2)
         price_eur_t = eco_data["price_eur_t"]
 
+        # Mission 1.4: optional live market quote attached alongside the ESTIMATED band.
+        market_quote = None
+        if live_prices:
+            try:
+                from app.market_service import get_crop_price_quote
+                market_quote = get_crop_price_quote(plant, country)
+            except Exception as exc:  # network degradation must not block estimates
+                logger.warning("Live market quote unavailable for %s: %s", plant.name_fr, exc)
+
         gross_rev_eur = round(total_prod_t * price_eur_t, 2)
         input_cost_total_eur = round(eco_data["input_cost_eur_ha"] * area_ha, 2)
         net_margin_eur = round(gross_rev_eur - input_cost_total_eur, 2)
@@ -390,7 +405,8 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
             "profitability_score": profitability_score,
             "market_risk": eco_data["risk_level"],
             "market_risk_justification": eco_data["justification"],
-            "safer_alternative": eco_data["safer_alternative"]
+            "safer_alternative": eco_data["safer_alternative"],
+            "market_quote": market_quote,
         })
 
     ctry_key = "LUX" if country == "LUX" else "MDG"
@@ -405,7 +421,8 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
         "crops_economics": economic_items,
         "price_reference_date": PRICE_REFERENCE_DATE,
         "prices_are_internal_estimate": True,
-        "data_status": "INTERNAL_ESTIMATE",
+        "data_status": "ESTIMATED",
+        "live_prices_enabled": live_prices,
         "inflation_context": INFLATION_EN.get(ctry_key, ""),
         "sources": [
             "Statec (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT Madagascar 2025-2026",
