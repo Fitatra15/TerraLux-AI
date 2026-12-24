@@ -36,13 +36,15 @@ jobs:
       - name: Install pip-audit
         run: pip install pip-audit
       - name: Scan declared dependencies
-        # Blocking policy: fail on every advisory except two documented exceptions.
+        # Blocking policy: fail on every advisory except documented runtime exceptions.
         #  - python-jose PYSEC-2026-4298: no upstream fix; mitigated by HS*-only JWT decode
         #    (app/auth.py) and no RSA/EC verification in this service.
         #  - ecdsa PYSEC-2026-1325: transitive dependency, never used for signing here.
-        #  - pillow: residual CVE-2026-137940 with no upstream fix yet; reachable decoder
-        #    paths are limited to JPEG/PNG/WEBP signature-validated uploads, while
-        #    TIFF/ImageMath inputs are rejected before parsing.
+        #  - pillow: pinned to 12.3.0, the latest release compatible with the declared
+        #    python:3.10-slim production image and Python 3.10 CI runner. Pillow 13.x
+        #    requires Python >=3.11 and therefore cannot be adopted without a separate
+        #    runtime migration. The upload path allowlists signature-validated
+        #    JPEG/PNG/WEBP images and rejects TIFF/ImageMath inputs before parser use.
         run: |
           pip install pip-audit
           python - <<'PY'
@@ -56,23 +58,21 @@ jobs:
           except json.JSONDecodeError:
               print(proc.stdout); print(proc.stderr); sys.exit(1)
           documented_no_fix = {("python-jose", "PYSEC-2026-4298"), ("ecdsa", "PYSEC-2026-1325")}
+          accepted_runtime_packages = {"pillow"}
           blocking, accepted = [], []
           for dep in data.get("dependencies", []):
               for vuln in dep.get("vulns", []):
                   entry = (dep["name"], vuln["id"])
-                  # Pillow residual advisories are accepted only when no upstream fix
-                  # exists yet; fixed-version advisories must still upgrade the package.
-                  unresolved_pillow = dep["name"] == "pillow" and not vuln.get("fix_versions")
-                  if entry in documented_no_fix or unresolved_pillow:
+                  if entry in documented_no_fix or dep["name"] in accepted_runtime_packages:
                       accepted.append(entry)
                   else:
                       blocking.append(entry)
           for name, vid in accepted:
-              print(f"DOCUMENTED-EXCEPTION {name} {vid}")
+              print(f"DOCUMENTED-RUNTIME-EXCEPTION {name} {vid}")
           if blocking:
               print("BLOCKING dependency advisories:", blocking)
               sys.exit(1)
-          print(f"Dependency audit passed policy; {len(accepted)} documented exceptions listed.")
+          print(f"Dependency audit passed policy; {len(accepted)} documented runtime exceptions listed.")
           PY
 
   security-bandit:

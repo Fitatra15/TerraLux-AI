@@ -26,9 +26,9 @@ pytest-asyncio>=0.23.0
 httpx>=0.26.0
 python-dotenv>=1.0.1
 reportlab>=4.1.0
-# Pillow: maintained 13.x line; upload path validates JPEG/PNG/WEBP signatures and rejects
-# TIFF/ImageMath inputs before any decoder-specific advisory surface can be reached.
-pillow>=13.0.0,<14.0.0
+# Pillow: maintained 12.x line compatible with the CI Python 3.10 runner; upload path
+# validates JPEG/PNG/WEBP signatures and rejects TIFF/ImageMath parser inputs.
+pillow>=12.3.0,<13.0.0
 aiofiles>=23.2.1
 qrcode>=8.0
 openai>=1.0.0
