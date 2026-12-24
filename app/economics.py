@@ -339,6 +339,6 @@ def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
         "inflation_context": MARKET_RISK_KNOWLEDGE.get(ctry_key, {}).get("inflation_context", ""),
         "sources": [
             "Statec (Luxembourg) 2025-2026" if country == "LUX" else "INSTAT Madagascar 2025-2026",
-            "FAO ECOCROP & Données économiques indicatives ; cours officiels à confirmer avant transaction"
+            "FAO ECOCROP & indicative economic reference; official prices must be confirmed before a financial decision"
         ]
     }

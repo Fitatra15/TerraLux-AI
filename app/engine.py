@@ -187,7 +187,7 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
         .first()
     )
 
-    # 3. Récupération météo temps réel & observations certifiées récentes
+    # 3. Recent real-time weather (None when upstream is degraded; no certified-data claim).
     live_temp = None
     live_rain = None
     try:

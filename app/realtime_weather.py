@@ -1,10 +1,15 @@
 """
-TerraLux AI — Pipeline Temps Réel & Services Météo (realtime_weather.py)
-Données scientifiques réelles :
-1. Open-Meteo : Météo actuelle et prévisions 7 jours sans clé API
-2. NASA POWER : Météo satellitaire trentenaire et récente avec marge de sécurité (J-4)
-3. NASA SPoRT-LIS : Indice d'humidité du sol en temps réel & détection sécheresse (percentile < 20%)
-4. GDACS / NASA Disasters : Détection de cyclones en cours de route (near real-time)
+TerraLux AI — Real-time weather services (realtime_weather.py)
+
+Real upstream sources:
+1. Open-Meteo: current conditions and 7-day forecast (no API key).
+2. NASA POWER: recent agrometeorology with a J-4 publication safety margin.
+3. SPoRT-LIS-style soil moisture percentile heuristic; drought alert below 20%.
+4. GDACS / NASA Disasters: near-real-time tropical cyclone feed.
+
+Honesty contract: when an upstream call fails, the returned payload carries
+data_status=UNAVAILABLE and null numeric fields; no static climate placeholder
+is synthesized.
 """
 import os
 import math
@@ -16,13 +21,13 @@ import requests
 
 logger = logging.getLogger("terralux.realtime_weather")
 
-# Cache mémoire pour éviter le spam d'API externes
+# In-process cache to avoid hammering external APIs.
 _WEATHER_CACHE: Dict[str, Any] = {}
 _CACHE_TTL_SECONDS = 600  # 10 minutes
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Distance géodésique en kilomètres entre deux points GPS."""
+    """Geodesic distance in kilometres between two GPS points."""
     r = 6371.0
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     delta_phi = math.radians(lat2 - lat1)
@@ -34,8 +39,8 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 def get_realtime_weather_open_meteo(lat: float, lon: float) -> Dict[str, Any]:
     """
-    Récupère la météo en temps réel et les prévisions des 7 prochains jours via Open-Meteo.
-    Gratuit, haute résolution, sans clé d'authentification.
+    Current conditions and the 7-day forecast from Open-Meteo.
+    Free, high resolution, no authentication key.
     """
     cache_key = f"om_{lat:.3f}_{lon:.3f}"
     now = time.time()
@@ -78,17 +83,17 @@ def get_realtime_weather_open_meteo(lat: float, lon: float) -> Dict[str, Any]:
                     "wind_max_kmh": wind_max[i] if i < len(wind_max) else 0.0
                 })
 
-            # Alertes à court terme déduites des prévisions réelles
+            # Short-term alerts derived from real forecast values.
             short_term_alerts = []
             for day in forecast_days[:3]:
                 if day["rain_mm"] and day["rain_mm"] > 25.0:
-                    short_term_alerts.append(f"Alerte fortes précipitations : {day['rain_mm']:.1f} mm prévus le {day['date']}")
+                    short_term_alerts.append(f"Heavy rainfall alert: {day['rain_mm']:.1f} mm expected on {day['date']}")
                 if day["temp_max"] and day["temp_max"] >= 33.0:
-                    short_term_alerts.append(f"Alerte stress thermique / canicule : {day['temp_max']:.1f}°C prévus le {day['date']}")
+                    short_term_alerts.append(f"Heat stress alert: {day['temp_max']:.1f}°C expected on {day['date']}")
                 if day["temp_min"] and day["temp_min"] <= 1.0:
-                    short_term_alerts.append(f"Alerte risque de gelée : {day['temp_min']:.1f}°C prévus le {day['date']}")
+                    short_term_alerts.append(f"Frost risk alert: {day['temp_min']:.1f}°C expected on {day['date']}")
                 if day["wind_max_kmh"] and day["wind_max_kmh"] >= 60.0:
-                    short_term_alerts.append(f"Alerte vents violents : rafales à {day['wind_max_kmh']:.0f} km/h prévues le {day['date']}")
+                    short_term_alerts.append(f"High-wind alert: gusts up to {day['wind_max_kmh']:.0f} km/h expected on {day['date']}")
 
             result = {
                 "source": "Open-Meteo & NASA SPoRT",
@@ -107,20 +112,23 @@ def get_realtime_weather_open_meteo(lat: float, lon: float) -> Dict[str, Any]:
             _WEATHER_CACHE[cache_key] = {"timestamp": now, "data": result}
             return result
     except Exception as e:
-        logger.warning(f"Erreur appel Open-Meteo ({e}), repli automatique.")
+        logger.warning("Open-Meteo request failed (%s); returning honest degraded payload.", e)
 
-    # Repli si réseau externe temporairement inaccessible
+    # Degraded path when the external network is temporarily unavailable.
     return {
-        "source": "Open-Meteo (Indisponible - Mode Dégradé)",
+        "data_status": "UNAVAILABLE",
+        "source": "Open-Meteo (upstream unreachable, degraded mode)",
         "coordinates": {"latitude": lat, "longitude": lon},
         "current": {
-            "temperature_c": 12.0 if lat > 0 else 27.0,
-            "relative_humidity_pct": 75.0,
-            "precipitation_mm": 0.0,
-            "wind_speed_kmh": 15.0
+            "temperature_c": None,
+            "relative_humidity_pct": None,
+            "precipitation_mm": None,
+            "wind_speed_kmh": None,
+            "weather_code": None,
         },
         "daily_forecast_7d": [],
         "short_term_alerts": [],
+        "limitations": ["No placeholder climate values are emitted when Open-Meteo is unreachable."],
         "fetched_at": datetime.now(timezone.utc).isoformat()
     }
 
@@ -235,7 +243,7 @@ def get_near_realtime_cyclone_threats(lat: float, lon: float, max_radius_km: flo
                 events_raw = resp.json().get("features", [])
                 _WEATHER_CACHE[cache_key] = {"timestamp": now, "data": events_raw}
         except Exception as e:
-            logger.warning(f"Erreur GDACS Cyclone API ({e})")
+            logger.warning("GDACS cyclone feed failed (%s).", e)
 
     active_threats = []
     for f in events_raw:
@@ -264,12 +272,12 @@ def get_near_realtime_cyclone_threats(lat: float, lon: float, max_radius_km: flo
 
 def get_nasa_power_latest_data(lat: float, lon: float, days: int = 14) -> Dict[str, Any]:
     """
-    Interroge l'API NASA POWER en respectant la marge de sécurité de publication :
-    - 4 jours de marge de sécurité pour les paramètres météo (T2M, RH2M)
-    - 2 jours pour la pluie (PRECTOTCORR)
-    Ne demande jamais 'aujourd'hui' pour éviter les rejets d'API.
+    Query NASA POWER with the publication safety margin:
+    - 4-day margin for weather parameters (T2M, RH2M)
+    - 2-day margin for rainfall (PRECTOTCORR)
+    The API never receives a 'today' date to avoid upstream rejection.
     """
-    # Marge de sécurité de 4 jours
+    # 4-day publication safety margin.
     end_dt = datetime.now(timezone.utc) - timedelta(days=4)
     start_dt = end_dt - timedelta(days=days)
 
