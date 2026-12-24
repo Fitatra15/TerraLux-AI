@@ -15,6 +15,7 @@ def test_health_endpoint():
     data = response.json()
     assert data["status"] == "ok"
     assert "version" in data
+    assert "revision" in data
 
 def test_create_parcel_country_detection(auth_headers):
     # Luxembourg City: 49.6116, 6.1319

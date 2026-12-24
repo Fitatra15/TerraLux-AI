@@ -6,6 +6,7 @@ from datetime import datetime, date
 class HealthResponse(BaseModel):
     status: str = "ok"
     version: str = "2.0.0"
+    revision: Optional[str] = None
 
 # --- Auth ---
 class UserRegister(BaseModel):

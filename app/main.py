@@ -91,7 +91,11 @@ os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 # -------------------------------------------------------------
 @router.get("/health", response_model=HealthResponse, tags=["System"])
 def health():
-    return HealthResponse(status="ok", version=settings.VERSION)
+    return HealthResponse(
+        status="ok",
+        version=settings.VERSION,
+        revision=os.getenv("RENDER_GIT_COMMIT"),
+    )
 
 @router.get("/eo/status", tags=["Earth Observation"])
 def eo_status(current_user: User = Depends(get_current_user)):
