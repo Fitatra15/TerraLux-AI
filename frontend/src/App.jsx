@@ -15,6 +15,7 @@ import Home from './pages/Home';
 import ParcelDetail from './pages/ParcelDetail';
 import Dashboard from './pages/Dashboard';
 import LoginPage from './pages/LoginPage';
+import ScienceExplorerPage from './pages/ScienceExplorerPage';
 import { PrivacyPage, TermsPage } from './pages/LegalPages';
 
 function RequireAuth({ children }) {
@@ -69,6 +70,7 @@ export default function App() {
                 <Route path="/" element={<RequireAuth><ParcelPortfolio /></RequireAuth>} />
                 <Route path="/portfolio" element={<RequireAuth><ParcelPortfolio /></RequireAuth>} />
                 <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
+                <Route path="/science" element={<RequireAuth><ScienceExplorerPage /></RequireAuth>} />
                 <Route path="/passport/:id" element={<RequireAuth><ResiliencePassportScreen /></RequireAuth>} />
                 <Route path="/passport" element={<RequireAuth><ResiliencePassportScreen /></RequireAuth>} />
                 <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />

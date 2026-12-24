@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Settings, Moon, Bell, ShieldCheck,
-  User, CheckCircle2, Lock, CloudRain, Wind, Cpu
+  User, CheckCircle2, Lock, CloudRain, Wind, Cpu, Play, Pause, Feather
 } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { getMotionPrefs, setMotionPrefs } from '../three/motionPrefs';
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -14,6 +15,12 @@ export default function SettingsPage() {
   const [droughtAlerts, setDroughtAlerts] = useState(true);
   const [savedNotice, setSavedNotice] = useState(false);
   const [llm, setLlm] = useState(null);
+  const [motion, setMotion] = useState(getMotionPrefs);
+
+  const updateMotion = (patch) => {
+    const next = setMotionPrefs({ ...motion, ...patch });
+    setMotion(next);
+  };
 
   useEffect(() => {
     apiClient.get('/system/llm-status')
@@ -66,6 +73,38 @@ export default function SettingsPage() {
                 Active
               </span>
             </div>
+          </div>
+
+          {/* Axis 4 — 3D motion & performance controls */}
+          <div className="p-6 sm:p-8 rounded-3xl glass-card space-y-4 border border-white/10">
+            <div className="flex items-center gap-3">
+              {motion.animations ? <Play className="w-5 h-5 text-emerald-400" /> : <Pause className="w-5 h-5 text-emerald-400" />}
+              <div>
+                <h2 className="text-lg font-serif font-bold text-white">3D Motion & Performance</h2>
+                <p className="text-xs text-slate-400 font-mono">Animations enabled by default; pause, reduce motion or switch to lightweight rendering.</p>
+              </div>
+            </div>
+            {[
+              { key: 'animations', label: 'Enable animations', desc: 'Rotating Earth, stars and crop growth animations (default on).' },
+              { key: 'reducedMotion', label: 'Reduced motion', desc: 'Dramatically slow camera drift and scene transitions.' },
+              { key: 'lightweight', label: 'Lightweight mode', desc: 'Lower detail, fewer particles and progressive loading for constrained devices.' },
+            ].map((row) => (
+              <label key={row.key} className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!motion[row.key]}
+                  onChange={(e) => updateMotion({ [row.key]: e.target.checked })}
+                  className="mt-1 accent-emerald-400"
+                />
+                <span>
+                  <span className="block text-xs font-bold text-white">{row.label}</span>
+                  <span className="block text-[11px] text-slate-400 font-mono">{row.desc}</span>
+                </span>
+              </label>
+            ))}
+            <p className="text-[10px] font-mono text-slate-500 flex items-center gap-1.5">
+              <Feather className="w-3 h-3" /> Preferences are stored locally per device and applied to every 3D scene.
+            </p>
           </div>
 
           {/* 2. Climate Feeds & Alerts */}

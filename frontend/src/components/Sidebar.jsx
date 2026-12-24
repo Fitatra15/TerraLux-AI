@@ -1,9 +1,9 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { 
-  BarChart3, Sprout, Award, BookOpen, 
-  Settings, Info, Map, X, ShieldCheck 
+import {
+  BarChart3, Sprout, Award, BookOpen,
+  Settings, Info, Map, X, ShieldCheck, Network
 } from 'lucide-react';
 import Logo from './Logo';
 
@@ -14,6 +14,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { to: '/dashboard', label: t('nav.dashboard'), icon: BarChart3 },
     { to: '/', label: t('nav.parcels'), icon: Sprout },
     { to: '/passport', label: t('nav.passport'), icon: Award },
+    { to: '/science', label: t('nav.science'), icon: Network },
     { to: '/guides', label: t('nav.guides'), icon: BookOpen },
     { to: '/settings', label: t('nav.settings'), icon: Settings },
     { to: '/about', label: t('nav.about'), icon: Info },

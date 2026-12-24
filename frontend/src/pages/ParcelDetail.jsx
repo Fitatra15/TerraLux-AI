@@ -17,6 +17,7 @@ import ProvenanceBadge from '../components/ProvenanceBadge';
 import EarthObservationPanel from '../components/EarthObservationPanel';
 import ClimatePanel from '../components/ClimatePanel';
 import DigitalTwinPanel from '../components/DigitalTwinPanel';
+import CropTwin3DPanel from '../three/CropTwin3DPanel';
 import EnvironmentalPanel from '../components/EnvironmentalPanel';
 import ParcelMapDrawer, { geoJsonToLeafletPolygons } from '../components/ParcelMapDrawer';
 import { 
@@ -861,6 +862,9 @@ export default function ParcelDetail() {
 
       {/* Mission 1.7 — Digital Twin scenario simulations (SIMULATED) */}
       <DigitalTwinPanel parcelId={id} />
+
+      {/* Axis 4 — Interactive 3D crop growth digital twin (SIMULATED visual model) */}
+      <CropTwin3DPanel parcelId={id} />
 
       {/* Mission 1.8 — Environmental monitoring dossier */}
       <EnvironmentalPanel parcelId={id} />

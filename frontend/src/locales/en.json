@@ -8,7 +8,21 @@
     "about": "About",
     "map": "Global Map",
     "events": "Past Events",
-    "reforestation": "Restoration Plan"
+    "reforestation": "Restoration Plan",
+    "science": "Science Intelligence",
+    "twin3d": "3D Crop Twin"
+  },
+  "three": {
+    "universe_badge": "Illustrative 3D environment only — not a scientific observation or satellite photograph.",
+    "begin_journey": "Begin space-to-Earth journey",
+    "pause_motion": "Pause motion",
+    "play_motion": "Play motion",
+    "reduce_motion": "Reduce motion",
+    "lightweight_mode": "Lightweight mode",
+    "webgl_unavailable": "WebGL 3D preview unavailable in this browser; data panels remain active.",
+    "simulated_badge": "SIMULATED scenario — not a validated prediction.",
+    "estimated_badge": "ESTIMATED reference value.",
+    "unavailable_badge": "UNAVAILABLE — evidence missing."
   },
   "brand": {
     "tagline": "Sovereign Agronomic Decision Infrastructure",

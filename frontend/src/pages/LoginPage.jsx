@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Mail, UserPlus, LogIn, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
+import UniverseScene from '../three/UniverseScene';
 
 export default function LoginPage() {
   const { login, register } = useAuth();
@@ -36,8 +37,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-3xl glass-panel border border-white/15 p-8 space-y-6">
+    <div className="relative min-h-[80vh] flex items-center justify-center px-4 py-12">
+      {/* Axis 4 — Pre-login immersive 3D universe (illustrative, not observational data) */}
+      <UniverseScene className="absolute inset-0" showControls />
+      <div className="relative z-10 w-full max-w-md rounded-3xl glass-panel border border-white/15 p-8 space-y-6 bg-[#06120D]/80 backdrop-blur-md">
         <div className="flex flex-col items-center text-center space-y-2">
           <Logo variant="dark" size="md" />
           <h1 className="text-2xl font-serif text-white">

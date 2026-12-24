@@ -1,0 +1,437 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Play, Pause, Droplets, Wheat, AlertTriangle, FlaskConical, Info } from 'lucide-react';
+import { loadThree, webGLAvailable, disposeScene } from './loadThree';
+import { getMotionPrefs, subscribeMotionPrefs, motionActive } from './motionPrefs';
+import { apiClient } from '../api/client';
+
+const STATUS_STYLES = {
+  REAL: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
+  ESTIMATED: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
+  SIMULATED: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
+  UNAVAILABLE: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+};
+
+function StatusBadge({ status = 'UNAVAILABLE', label }) {
+  const cls = STATUS_STYLES[status] || STATUS_STYLES.UNAVAILABLE;
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${cls}`}>
+      {label || status}
+    </span>
+  );
+}
+
+/**
+ * Axis 4 — Interactive 3D crop digital twin.
+ * Three.js scene: three soil-water layers, root progression, growing plant and water stress state.
+ * All numeric outputs come from the backend SIMULATED growth model; the scene visualizes them.
+ */
+export default function CropTwin3DPanel({ parcelId }) {
+  const mountRef = useRef(null);
+  const rendererRef = useRef(null);
+  const sceneRef = useRef(null);
+  const animRef = useRef(null);
+
+  const [crops, setCrops] = useState([]);
+  const [form, setForm] = useState({ plant_id: '', planting_month: 4, irrigation_enabled: false, drought_factor: 1.0 });
+  const [result, setResult] = useState(null);
+  const [compareRows, setCompareRows] = useState([]);
+  const [advice, setAdvice] = useState(null);
+  const [monthIndex, setMonthIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [prefs, setPrefs] = useState(getMotionPrefs());
+
+  useEffect(() => subscribeMotionPrefs(setPrefs), []);
+
+  useEffect(() => {
+    apiClient.get('/knowledge/crops')
+      .then((res) => setCrops(res.data.crops || []))
+      .catch(() => setCrops([]));
+    apiClient.post(`/parcels/${parcelId}/knowledge/advise`, { irrigation_available: form.irrigation_enabled })
+      .then((res) => setAdvice(res.data))
+      .catch(() => setAdvice(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcelId]);
+
+  const runScenario = useCallback(async (overrides = {}) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const body = { ...form, ...overrides };
+      const res = await apiClient.post(`/parcels/${parcelId}/twin/growth`, body);
+      setResult(res.data);
+      setMonthIndex(0);
+      const cmp = await apiClient.post(`/parcels/${parcelId}/twin/growth/compare`, {
+        scenarios: [
+          { scenario_name: 'Rainfed baseline', irrigation_enabled: false, planting_month: body.planting_month },
+          { scenario_name: body.scenario_name || 'Current scenario', ...body },
+        ],
+      });
+      setCompareRows(cmp.data.rows || []);
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Simulation request failed.');
+    } finally {
+      setLoading(false);
+    }
+  }, [form, parcelId]);
+
+  // Month autoplay
+  useEffect(() => {
+    if (!playing || !result) return undefined;
+    const timer = setInterval(() => {
+      setMonthIndex((i) => (i + 1) % result.timeline.length);
+    }, 900);
+    return () => clearInterval(timer);
+  }, [playing, result]);
+
+  // Three.js scene setup
+  useEffect(() => {
+    if (!webGLAvailable()) { setFailed(true); return undefined; }
+    let cleaned = false;
+    let renderer;
+    loadThree().then(async (THREE) => {
+      if (cleaned || !mountRef.current) return;
+      const mount = mountRef.current;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x06120d);
+      const camera = new THREE.PerspectiveCamera(42, mount.clientWidth / mount.clientHeight, 0.1, 60);
+      camera.position.set(3.4, 2.6, 5.2);
+      camera.lookAt(0, 0.4, 0);
+
+      renderer = new THREE.WebGLRenderer({ antialias: !prefs.lightweight, powerPreference: 'low-power' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, prefs.lightweight ? 1 : 1.6));
+      renderer.setSize(mount.clientWidth, mount.clientHeight);
+      mount.appendChild(renderer.domElement);
+      rendererRef.current = renderer;
+      sceneRef.current = { THREE, scene, camera, groups: { layers: null, roots: null, plant: null, water: null } };
+
+      scene.add(new THREE.AmbientLight(0xb8d8c8, 0.7));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+      sun.position.set(4, 6, 3);
+      scene.add(sun);
+
+      const layersGroup = new THREE.Group();
+      const rootsGroup = new THREE.Group();
+      const plantGroup = new THREE.Group();
+      const waterGroup = new THREE.Group();
+      scene.add(layersGroup, rootsGroup, plantGroup, waterGroup);
+      sceneRef.current.groups = { layers: layersGroup, roots: rootsGroup, plant: plantGroup, water: waterGroup };
+
+      // Three soil layers (visual boxes; depths from backend model).
+      const layerDefs = [
+        { name: 'Topsoil 0–10 cm', color: 0x8a5a33, y: 0.55 },
+        { name: 'Root zone 10–30 cm', color: 0x6f4527, y: 0.18 },
+        { name: 'Subsoil 30–60 cm', color: 0x55331d, y: -0.19 },
+      ];
+      layerDefs.forEach((def) => {
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 0.32, 2.0),
+          new THREE.MeshStandardMaterial({ color: def.color, transparent: true, opacity: 0.85 }),
+        );
+        box.position.y = def.y;
+        box.userData.layerName = def.name;
+        layersGroup.add(box);
+      });
+
+      let rafId;
+      const animate = () => {
+        rafId = requestAnimationFrame(animate);
+        if (motionActive(prefs) && plantGroup.children.length) {
+          plantGroup.rotation.y += 0.003;
+        }
+        renderer.render(scene, camera);
+      };
+      animate();
+      animRef.current = rafId;
+
+      const resize = () => {
+        camera.aspect = mount.clientWidth / mount.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(mount.clientWidth, mount.clientHeight);
+      };
+      const observer = new ResizeObserver(resize);
+      observer.observe(mount);
+
+      renderer.__cleanup = () => {
+        observer.disconnect();
+        cancelAnimationFrame(animRef.current);
+        disposeScene(renderer, scene);
+      };
+    }).catch(() => setFailed(true));
+
+    return () => {
+      cleaned = true;
+      if (rendererRef.current?.__cleanup) rendererRef.current.__cleanup();
+      if (rendererRef.current?.domElement?.parentNode === mountRef.current) {
+        mountRef.current.removeChild(rendererRef.current.domElement);
+      }
+      rendererRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.lightweight]);
+
+  // Sync scene with current timeline step
+  useEffect(() => {
+    if (!result || failed || !sceneRef.current) return undefined;
+    const { THREE, groups } = sceneRef.current;
+    const step = result.timeline[Math.min(monthIndex, result.timeline.length - 1)];
+
+    // Layer moisture colors
+    groups.layers.children.forEach((box, idx) => {
+      const layer = step.layers[idx];
+      const fill = layer ? layer.fill_fraction : 0.3;
+      box.material.opacity = 0.55 + fill * 0.4;
+      box.material.color.setHSL(0.08 + fill * 0.08, 0.5, 0.22 + fill * 0.18);
+    });
+
+    // Roots: branching lines down to root depth
+    groups.roots.clear();
+    const rootDepth = (step.root_depth_cm || 10) / 60;
+    const mat = new THREE.LineBasicMaterial({ color: 0xd9b382, transparent: true, opacity: 0.85 });
+    for (let b = 0; b < 5; b += 1) {
+      const angle = (b / 5) * Math.PI * 2;
+      const points = [];
+      for (let s = 0; s <= 4; s += 1) {
+        const t = s / 4;
+        points.push(new THREE.Vector3(
+          Math.cos(angle) * 0.12 * t,
+          0.35 - rootDepth * t,
+          Math.sin(angle) * 0.12 * t,
+        ));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      groups.roots.add(new THREE.Line(geo, mat));
+    }
+
+    // Plant: stem + canopy proxy, stressed health color
+    groups.plant.clear();
+    const stemH = 0.35 + (step.canopy_proxy || 0) * 0.85;
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.035, stemH, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3f7d3a }),
+    );
+    stem.position.y = 0.35 + stemH / 2;
+    groups.plant.add(stem);
+    const healthColor = step.health_flag === 'water_stressed' ? 0xd9a441 : 0x46a758;
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16 + (step.canopy_proxy || 0) * 0.22, 12, 10),
+      new THREE.MeshStandardMaterial({ color: healthColor, transparent: true, opacity: 0.9 }),
+    );
+    canopy.position.y = 0.35 + stemH + 0.1;
+    groups.plant.add(canopy);
+
+    // Water droplets on layers
+    groups.water.clear();
+    step.layers.forEach((layer, idx) => {
+      const count = Math.round(layer.fill_fraction * 8);
+      for (let d = 0; d < count; d += 1) {
+        const drop = new THREE.Mesh(
+          new THREE.SphereGeometry(0.018, 6, 5),
+          new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.75 }),
+        );
+        drop.position.set(
+          (Math.sin(d * 12.9898 + idx) * 0.5) * 1.4,
+          0.55 - idx * 0.37,
+          (Math.cos(d * 78.233 + idx) * 0.5) * 0.8,
+        );
+        groups.water.add(drop);
+      }
+    });
+    return undefined;
+  }, [result, monthIndex, failed]);
+
+  const step = result ? result.timeline[Math.min(monthIndex, result.timeline.length - 1)] : null;
+
+  return (
+    <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 space-y-4" data-testid="crop-twin-3d">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Wheat className="w-4 h-4 text-emerald-300" />
+          <h2 className="text-sm font-serif font-bold text-white">3D Crop Digital Twin</h2>
+          <StatusBadge status={result?.data_status || 'UNAVAILABLE'} label={result?.data_status || 'NO SCENARIO YET'} />
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPlaying((p) => !p)}
+            disabled={!result}
+            className="px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-[10px] font-mono text-slate-200 disabled:opacity-40 flex items-center gap-1.5 hover:bg-white/20"
+          >
+            {playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            {playing ? 'Pause season' : 'Play season'}
+          </button>
+        </div>
+      </div>
+
+      {/* Scenario controls */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-black/25 border border-white/10">
+        <label className="space-y-1">
+          <span className="text-[10px] font-mono text-slate-400">Crop profile</span>
+          <select
+            value={form.plant_id}
+            onChange={(e) => setForm({ ...form, plant_id: e.target.value })}
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+          >
+            <option value="">Reference crop (first catalog entry)</option>
+            {crops.map((c) => (
+              <option key={c.crop_id} value={c.crop_id}>{c.name_en || c.scientific_name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[10px] font-mono text-slate-400">Planting month: {form.planting_month}</span>
+          <input
+            type="range" min="1" max="12" value={form.planting_month}
+            onChange={(e) => setForm({ ...form, planting_month: Number(e.target.value) })}
+            className="w-full accent-emerald-400"
+          />
+        </label>
+        <label className="space-y-1 flex items-end gap-2 pb-1.5">
+          <input
+            type="checkbox" checked={form.irrigation_enabled}
+            onChange={(e) => setForm({ ...form, irrigation_enabled: e.target.checked })}
+            className="w-4 h-4 accent-emerald-400"
+          />
+          <span className="text-[11px] font-mono text-slate-200 flex items-center gap-1"><Droplets className="w-3 h-3" /> Irrigation on</span>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[10px] font-mono text-slate-400">Drought factor: {form.drought_factor.toFixed(2)}</span>
+          <input
+            type="range" min="0.4" max="1.2" step="0.05" value={form.drought_factor}
+            onChange={(e) => setForm({ ...form, drought_factor: Number(e.target.value) })}
+            className="w-full accent-amber-400"
+          />
+        </label>
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => runScenario()}
+          disabled={loading}
+          className="px-4 py-2 rounded-full bg-emerald-400 text-black text-xs font-mono font-bold hover:bg-emerald-300 disabled:opacity-50"
+        >
+          {loading ? 'Running simulation…' : 'Run 3D growth scenario'}
+        </button>
+        {error && <span className="text-[11px] font-mono text-red-300">{error}</span>}
+      </div>
+
+      {/* 3D viewport */}
+      <div ref={mountRef} className="relative h-[300px] rounded-2xl overflow-hidden bg-[#06120d] border border-white/10" />
+      {failed && (
+        <div className="h-[300px] rounded-2xl bg-white/5 flex items-center justify-center text-xs font-mono text-slate-400">
+          WebGL unavailable; scenario metrics and assumptions remain available below.
+        </div>
+      )}
+
+      {step && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-300">
+            <span>Month {step.month} · {step.stage_label}</span>
+            <StatusBadge status={step.data_status} />
+          </div>
+          <input
+            type="range" min="0" max={result.timeline.length - 1} value={monthIndex}
+            onChange={(e) => setMonthIndex(Number(e.target.value))}
+            className="w-full accent-emerald-400"
+          />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+            {step.layers.map((layer) => (
+              <div key={layer.key} className="p-2 rounded-xl bg-black/25 border border-white/10">
+                <div className="text-slate-400">{layer.name}</div>
+                <div className="text-cyan-200">{layer.moisture_mm} mm / {layer.capacity_mm} mm</div>
+                <div className="h-1.5 mt-1 rounded bg-white/10 overflow-hidden">
+                  <div className="h-full bg-cyan-400" style={{ width: `${Math.round(layer.fill_fraction * 100)}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Metrics + compare */}
+      {result && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+            {[
+              ['Simulated yield', `${result.metrics.simulated_yield_t_ha} t/ha`, 'SIMULATED'],
+              ['Reference band', `${result.metrics.reference_yield_t_ha} t/ha`, 'ESTIMATED'],
+              ['Water total', `${result.metrics.water_total_mm} mm`, 'SIMULATED'],
+              ['Irrigation cost', `${result.metrics.irrigation_cost_eur_ha} €/ha`, 'ESTIMATED'],
+              ['Simulated profit', `${result.metrics.simulated_profit_eur_ha} €/ha`, 'SIMULATED'],
+              ['Risk level', result.metrics.risk_level, 'SIMULATED'],
+            ].map(([label, value, status]) => (
+              <div key={label} className="p-3 rounded-xl bg-black/25 border border-white/10 space-y-1">
+                <div className="text-slate-400">{label}</div>
+                <div className="text-sm text-white font-bold">{value}</div>
+                <StatusBadge status={status} />
+              </div>
+            ))}
+          </div>
+
+          {compareRows.length > 1 && (
+            <div className="overflow-x-auto rounded-xl border border-white/10">
+              <table className="w-full text-[11px] font-mono text-slate-200">
+                <thead>
+                  <tr className="bg-white/5 text-left">
+                    <th className="p-2">Scenario</th>
+                    <th className="p-2">Yield t/ha</th>
+                    <th className="p-2">Water mm</th>
+                    <th className="p-2">Profit €/ha</th>
+                    <th className="p-2">Risk</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {compareRows.map((row) => (
+                    <tr key={row.scenario_name} className="border-t border-white/5">
+                      <td className="p-2">{row.scenario_name}</td>
+                      <td className="p-2">{row.simulated_yield_t_ha}</td>
+                      <td className="p-2">{row.water_total_mm}</td>
+                      <td className="p-2">{row.simulated_profit_eur_ha}</td>
+                      <td className="p-2">{row.risk_level} ({row.stress_months} stressed months)</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Assumptions and missing knowledge */}
+      {result && (
+        <div className="p-4 rounded-2xl bg-black/25 border border-white/10 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-white">
+            <FlaskConical className="w-4 h-4 text-amber-300" /> Model assumptions (labelled, not validated)
+          </div>
+          <ul className="text-[11px] font-mono text-slate-300 space-y-1">
+            {result.assumptions.map((a, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <StatusBadge status={a.data_status} />
+                <span>{a.key}: {Array.isArray(a.value) ? a.value.join(' · ') : a.value} {a.unit || ''} — {a.note}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[10px] font-mono text-slate-500">{result.disclaimer}</p>
+        </div>
+      )}
+
+      {advice && (
+        <div className="p-4 rounded-2xl bg-black/25 border border-white/10 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-white">
+            <Info className="w-4 h-4 text-emerald-300" /> Agricultural Knowledge Engine — missing knowledge
+          </div>
+          {advice.missing_knowledge.length > 0 ? (
+            <ul className="text-[11px] font-mono text-amber-200/90 space-y-1">
+              {advice.missing_knowledge.map((m, i) => (
+                <li key={i} className="flex gap-2"><AlertTriangle className="w-3 h-3 shrink-0" /> {m.component || m.field}: {m.reason}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[11px] font-mono text-slate-400">No missing components reported for this parcel snapshot.</p>
+          )}
+          <p className="text-[10px] font-mono text-slate-500">{advice.disclaimer}</p>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -6,6 +6,7 @@ import {
   FileSpreadsheet, Users, TreePine, MapPin, Sparkles, Globe, ExternalLink
 } from 'lucide-react';
 import { apiClient, cachedGet } from '../api/client';
+import EarthGlobePanel from '../three/EarthGlobePanel';
 import { 
   getNasaGibsTileUrl, 
   NASA_GIBS_ATTRIBUTION, 
@@ -182,6 +183,11 @@ export default function Dashboard() {
           </div>
           <span className="text-[11px] text-forest font-medium">Average soil richness index</span>
         </div>
+      </div>
+
+      {/* Axis 4 — Interactive 3D globe with owned parcel markers and layer filters */}
+      <div className="bg-[#06120D] rounded-3xl p-4 border border-white/10">
+        <EarthGlobePanel />
       </div>
 
       {/* Aggregated Map */}
