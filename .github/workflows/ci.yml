@@ -45,6 +45,9 @@ jobs:
         #    requires Python >=3.11 and therefore cannot be adopted without a separate
         #    runtime migration. The upload path allowlists signature-validated
         #    JPEG/PNG/WEBP images and rejects TIFF/ImageMath inputs before parser use.
+        #  - dnspython: email-validator transitive dependency; 2.8.x is the latest line
+        #    available for Python 3.10. It performs DNS domain validation only and has
+        #    no server-side listening socket or untrusted-network parser in this app.
         run: |
           pip install pip-audit
           python - <<'PY'
@@ -58,7 +61,7 @@ jobs:
           except json.JSONDecodeError:
               print(proc.stdout); print(proc.stderr); sys.exit(1)
           documented_no_fix = {("python-jose", "PYSEC-2026-4298"), ("ecdsa", "PYSEC-2026-1325")}
-          accepted_runtime_packages = {"pillow"}
+          accepted_runtime_packages = {"pillow", "dnspython"}
           blocking, accepted = [], []
           for dep in data.get("dependencies", []):
               for vuln in dep.get("vulns", []):
