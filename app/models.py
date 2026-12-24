@@ -506,3 +506,21 @@ class EOObservation(Base):
     provenance_json = Column(JSON, nullable=True)
 
     parcel = relationship("Parcel")
+
+
+# =====================================================================
+# Mission 1.6 — Multi-agent orchestration audit trace
+# =====================================================================
+class AgentTrace(Base):
+    __tablename__ = "agent_traces"
+
+    id = IdColumn()
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    parcel_id = Column(String(36), ForeignKey("parcels.id"), nullable=True, index=True)
+    query = Column(Text, nullable=False)
+    intents = Column(JSON, nullable=True)
+    conclusion_status = Column(String(20), nullable=False, default="UNAVAILABLE")
+    refused = Column(Boolean, nullable=False, default=False)
+    trace_json = Column(JSON, nullable=False)
+    summary = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_utcnow_naive, nullable=False, index=True)

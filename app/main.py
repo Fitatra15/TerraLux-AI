@@ -19,7 +19,7 @@ from app.models import (
     User, Parcel, ParcelPhoto, Observation, Event, SoilProfile,
     Plant, PlantCountry, CropHistory, Recommendation, Disease, DiseaseRisk,
     Alert, ReforestationZone, ChatSession, ChatMessage, ChatFeedback,
-    RuptureZone
+    RuptureZone, AgentTrace
 )
 from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
@@ -1321,6 +1321,71 @@ def rag_ask(
 def rag_status(current_user: User = Depends(get_current_user)):
     from app.rag.service import rag_status
     return rag_status()
+
+# -------------------------------------------------------------
+# Mission 1.6 — Multi-agent orchestration
+# -------------------------------------------------------------
+@router.post("/agents/orchestrate", tags=["Agents"])
+def agents_orchestrate(
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Route an agronomic question to specialist agents; persist an owner-scoped audit trace."""
+    from app.orchestrator import orchestrate
+
+    query = str(payload.get("query") or "").strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Query must not be empty.")
+    parcel_id = payload.get("parcel_id")
+    result = orchestrate(query, db, current_user, parcel_id=parcel_id)
+
+    trace = AgentTrace(
+        user_id=current_user.id,
+        parcel_id=result.get("parcel_id"),
+        query=query,
+        intents=result.get("intents"),
+        conclusion_status=result["conclusion_status"],
+        refused=bool(result.get("refused")),
+        trace_json=result.get("trace", []),
+        summary=result.get("answer", "")[:2000],
+    )
+    db.add(trace)
+    db.commit()
+    db.refresh(trace)
+    result["trace_id"] = trace.id
+    return result
+
+
+@router.get("/agents/traces", tags=["Agents"])
+def agent_traces(
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List the current user's own orchestration traces only."""
+    rows = (
+        db.query(AgentTrace)
+        .filter(AgentTrace.user_id == current_user.id)
+        .order_by(AgentTrace.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return {
+        "traces": [
+            {
+                "id": r.id,
+                "query": r.query,
+                "intents": r.intents,
+                "conclusion_status": r.conclusion_status,
+                "refused": r.refused,
+                "summary": r.summary,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "steps": r.trace_json,
+            }
+            for r in rows
+        ]
+    }
 
 # -------------------------------------------------------------
 # 10. Crop Details (Fiche Plante)
