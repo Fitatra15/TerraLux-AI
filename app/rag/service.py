@@ -55,7 +55,57 @@ def _try_web_facts(question: str, top_k: int = 3) -> List[Dict[str, Any]]:
         return []
 
 
-def answer_question(question: str, *, top_k: int = 5, include_web: bool = False) -> Dict[str, Any]:
+def _try_science_facts(question: str, db, top_k: int = 3) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]], bool]:
+    """Axis 3 local scientific literature/dataset layer (metadata + abstracts only).
+
+    Uses the persisted local index; no live external call inside the RAG answer path.
+    Returns (facts, sources, has_real). Failures degrade to empty lists.
+    """
+    if db is None:
+        return [], [], False
+    try:
+        from app.science.retrieval import search_science
+        result = search_science(question, db=db, top_k=top_k, allow_live=False)
+    except Exception as exc:
+        logger.warning("RAG science layer degraded: %s", exc)
+        return [], [], False
+    facts: List[Dict[str, Any]] = []
+    sources: List[Dict[str, Any]] = []
+    has_real = False
+    for item in result.get("results", []):
+        title = item.get("title") or "Scientific record"
+        year = item.get("year")
+        venue = item.get("venue")
+        citation = f"{title}" + (f" ({year})" if year else "") + (f" — {venue}" if venue else "")
+        abstract = item.get("abstract")
+        facts.append({
+            "text": (abstract or citation)[:600],
+            "chunk_id": f"science:{item.get('id') or item.get('fingerprint')}",
+            "title": citation,
+            "doi": item.get("doi"),
+            "status": item.get("data_status", DataStatus.ESTIMATED.value),
+            "record_type": item.get("record_type"),
+        })
+        license_block = item.get("license") or {}
+        sources.append({
+            "chunk_id": f"science:{item.get('id') or item.get('fingerprint')}",
+            "category": "science_literature" if item.get("record_type") == "publication" else "science_dataset",
+            "source": item.get("provider") or item.get("source_id"),
+            "title": citation,
+            "url": item.get("url") or item.get("landing_url"),
+            "doi": item.get("doi"),
+            "license": license_block.get("spdx") or license_block.get("access_status"),
+            "access_status": license_block.get("access_status"),
+            "fulltext_policy": item.get("fulltext_policy"),
+            "status": item.get("data_status", DataStatus.ESTIMATED.value),
+        })
+        if item.get("data_status") == "REAL":
+            has_real = True
+    return facts, sources, has_real
+
+
+def answer_question(question: str, *, top_k: int = 5, include_web: bool = False,
+                    include_science: bool = False, db=None) -> Dict[str, Any]:
     guard = check_question(question)
     base_provenance = build_provenance(
         source="TerraLux curated agronomy knowledge base (data/knowledge_base.json)",
@@ -82,8 +132,11 @@ def answer_question(question: str, *, top_k: int = 5, include_web: bool = False)
 
     chunks = retrieve(question, top_k=top_k)
     web_facts = _try_web_facts(question, top_k=3) if include_web else []
+    science_facts, science_sources, _science_real = (
+        _try_science_facts(question, db, top_k=3) if include_science else ([], [], False)
+    )
 
-    if not chunks and not web_facts:
+    if not chunks and not web_facts and not science_facts:
         return {
             "answer": (
                 "No verified agronomic source was found for this question in the local knowledge "
@@ -113,6 +166,7 @@ def answer_question(question: str, *, top_k: int = 5, include_web: bool = False)
         )
         cited_ids.append(chunk["chunk_id"])
     facts.extend(web_facts)
+    facts.extend(science_facts)
 
     valid_sources, unknown = verify_citations(cited_ids)
     sources = format_sources(valid_sources)
@@ -126,12 +180,15 @@ def answer_question(question: str, *, top_k: int = 5, include_web: bool = False)
                 "status": DataStatus.REAL.value,
             }
         )
+    sources.extend(science_sources)
 
     answer_parts = [f["text"] for f in facts if f["text"]]
-    answer = "\n".join(f"• {part}" for part in answer_parts[:top_k])
+    answer = "\n".join(f"• {part}" for part in answer_parts[:top_k + len(science_facts)])
     interpretation = (
-        "Synthesis of curated advisory sources; treat as decision support, not a certified "
-        "agronomic prescription. Cross-check with current field observations and official services."
+        "Synthesis of curated advisory sources"
+        + (" and indexed scientific metadata" if science_facts else "")
+        + "; treat as decision support, not a certified agronomic prescription. "
+          "Cross-check with current field observations and official services."
     )
 
     status = DataStatus.REAL.value if web_facts else DataStatus.ESTIMATED.value
@@ -147,6 +204,20 @@ def answer_question(question: str, *, top_k: int = 5, include_web: bool = False)
                 model_or_method_version="rag-v1.0",
             ).model_dump()
         )
+    if science_facts:
+        provenance.append(
+            build_provenance(
+                source="TerraLux Axis 3 scientific records (metadata and abstracts only)",
+                status=DataStatus.ESTIMATED,
+                method="science_metadata_index_retrieval",
+                uncertainty="Index metadata and abstracts; peer-reviewed full text was not reproduced.",
+                limitations=[
+                    "Links retain publisher licences; access status is recorded per record.",
+                    "Citation decisions should open the publisher record.",
+                ],
+                model_or_method_version="science-retrieval-v1.0",
+            ).model_dump()
+        )
 
     return {
         "answer": answer,
@@ -157,15 +228,26 @@ def answer_question(question: str, *, top_k: int = 5, include_web: bool = False)
         "provenance": provenance,
         "guardrail": {"blocked": False, "rule": None, "pii_redacted": guard.pii_redacted},
         "unknown_citations_dropped": unknown,
+        "science_sources_used": len(science_sources),
     }
 
 
 def rag_status() -> Dict[str, Any]:
     summary = corpus_summary()
     from app.config import settings
+    science_records = 0
+    try:
+        from app.science.models import ScienceRecord
+        from app.db import SessionLocal
+        with SessionLocal() as db:
+            science_records = db.query(ScienceRecord).count()
+    except Exception:
+        science_records = 0
     return {
         **summary,
         "web_search_enabled": bool(settings.TAVILY_API_KEY),
-        "retrieval": "hybrid_bm25_tfidf_local",
+        "science_records_indexed": science_records,
+        "science_layer": "Axis 3 metadata/abstract records; populate via POST /api/science/ingest.",
+        "retrieval": "hybrid_bm25_tfidf_local_plus_science_metadata",
         "language": "en",
     }

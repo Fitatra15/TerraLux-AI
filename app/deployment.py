@@ -98,11 +98,12 @@ def _migration_check() -> Dict[str, Any]:
         cfg.set_main_option("script_location", str(REPO_ROOT / "migrations"))
         script_dir = ScriptDirectory.from_config(cfg)
         heads = script_dir.get_heads()
+        expected_head = "0008_science_infrastructure"
         return {
             "status": "REAL" if heads else "UNAVAILABLE",
             "heads": heads,
-            "expected_head": "0007_twin_scenarios",
-            "chain_complete": heads == ["0007_twin_scenarios"],
+            "expected_head": expected_head,
+            "chain_complete": heads == [expected_head],
         }
     except Exception as exc:  # pragma: no cover
         return {"status": "UNAVAILABLE", "error": f"{type(exc).__name__}: {exc}"}

@@ -21,6 +21,7 @@ from app.models import (
     Alert, ReforestationZone, ChatSession, ChatMessage, ChatFeedback,
     RuptureZone, AgentTrace, TwinScenario
 )
+import app.science.models  # noqa: F401 — register Axis 3 metadata tables
 from app.schemas import (
     HealthResponse, UserRegister, UserLogin, TokenResponse, UserProfile,
     ParcelCreate, ParcelOut, ParcelGeometryUpdate, ParcelGeometryOut,
@@ -1328,16 +1329,25 @@ def get_chat_session(
 @router.post("/rag/ask", tags=["RAG"])
 def rag_ask(
     payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Verified-citation RAG answer over the curated English knowledge corpus."""
+    """Verified-citation RAG answer over the curated English knowledge corpus.
+
+    include_science=true augments answers with Axis 3 persisted scientific metadata
+    (metadata/abstracts only; no full text reproduction).
+    """
     from app.rag.service import answer_question
     question = str(payload.get("question") or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question must not be empty.")
     top_k = int(payload.get("top_k", 5))
     include_web = bool(payload.get("include_web", False))
-    return answer_question(question, top_k=top_k, include_web=include_web)
+    include_science = bool(payload.get("include_science", False))
+    return answer_question(
+        question, top_k=top_k, include_web=include_web,
+        include_science=include_science, db=db,
+    )
 
 
 @router.get("/rag/status", tags=["RAG"])
@@ -2575,6 +2585,18 @@ def get_locations(country: Optional[str] = None, db: Session = Depends(get_db)):
 # Include router both at root / and with /api prefix
 app.include_router(router)
 app.include_router(router, prefix="/api")
+
+# Axis 3 — Scientific data & knowledge infrastructure routers
+from app.science.api import router as science_router  # noqa: E402
+from app.knowledge.api import router as knowledge_router  # noqa: E402
+from app.digital_twin.api import router as twin3d_router  # noqa: E402
+
+app.include_router(science_router)
+app.include_router(science_router, prefix="/api")
+app.include_router(knowledge_router)
+app.include_router(knowledge_router, prefix="/api")
+app.include_router(twin3d_router)
+app.include_router(twin3d_router, prefix="/api")
 
 # Public verification API under /api only, so the React SPA owns /passport/verify/:hash
 app.add_api_route(

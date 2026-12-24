@@ -33,7 +33,7 @@ def test_readiness_endpoint_reports_honest_local_core_and_gates():
     assert body["database"]["connected"] is True
     assert body["storage"]["status"] in {"REAL", "CONFIGURED"}
     assert body["migrations"]["chain_complete"] is True
-    assert body["migrations"]["heads"] == ["0007_twin_scenarios"]
+    assert body["migrations"]["heads"] == ["0008_science_infrastructure"]
     assert body["summary"]["local_core_ready"] is True
 
     gates = {g["key"]: g["status"] for g in body["external_gates"]}

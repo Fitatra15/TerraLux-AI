@@ -244,6 +244,52 @@ def build_module_provenance_catalog() -> Dict[str, Dict[str, Any]]:
             ],
             model_or_method_version="cdse-s2l2a-v1.0.0",
         ),
+        "science_literature_layer": build_provenance(
+            source="OpenAlex, Crossref, Semantic Scholar, Europe PMC, CORE, DOAJ (metadata/abstracts only)",
+            status=DataStatus.ESTIMATED,
+            method="provider_connector_canonical_normalization_dedup_index",
+            resolution="Record level (publications / datasets)",
+            geographic_coverage="Global indexes (coverage varies by source)",
+            uncertainty="Index metadata and publisher-provided abstracts; peer-review status not re-verified.",
+            limitations=[
+                "Full text and paywalled articles are never scraped; links carry licence/access status.",
+                "CORE stays UNAVAILABLE until CORE_API_KEY is configured.",
+            ],
+            model_or_method_version="science-retrieval-v1.0",
+        ),
+        "science_data_catalog": build_provenance(
+            source="NASA POWER, Open-Meteo, SoilGrids, CDSE, GBIF, World Bank WDI, local FAO ECOCROP mirror",
+            status=DataStatus.ESTIMATED,
+            method="provider_independent_catalogue_with_health_reliability_ledger",
+            resolution="Mixed: point grids, national aggregates and local descriptors",
+            geographic_coverage="Global (selected domains); operational status evaluated per source",
+            uncertainty="Source availability, quotas and coverage gaps vary; failed calls are reported UNAVAILABLE.",
+            limitations=["No dataset value is fabricated when a connector is unreachable."],
+            model_or_method_version="science-catalog-v1.0",
+        ),
+        "knowledge_engine": build_provenance(
+            source="FAO ECOCROP mirror + ISRIC SoilGrids + NASA POWER + curated reference register",
+            status=DataStatus.ESTIMATED,
+            method="structured_profile_fused_site_context_advisory_blocks",
+            resolution="Parcel level",
+            geographic_coverage="Luxembourg and Diana region (Madagascar); global catalogue extension ready",
+            uncertainty="Rule-based adaptation; missing local variety and calibration data are listed explicitly.",
+            limitations=["No fertilizer/pesticide dosage or certified prescription advice."],
+            model_or_method_version="knowledge-engine-v1.0",
+        ),
+        "growth_twin_3d": build_provenance(
+            source="Process-based GDD phenology and three-layer soil-water balance heuristic",
+            status=DataStatus.SIMULATED,
+            method="monthly_gdd_bucket_water_balance_scenario_simulation",
+            resolution="Parcel-level monthly scenario",
+            geographic_coverage="User-owned parcels",
+            uncertainty="Heuristic simulation with labelled constants; not a calibrated agronomic model.",
+            limitations=[
+                "Yield/water/profit figures are comparative scenario outputs, not predictions.",
+                "Field trials and local data are required before any recommendation decision.",
+            ],
+            model_or_method_version="crop-growth-twin-v1.0",
+        ),
     }
     return {k: v.model_dump() for k, v in catalog.items()}
 
@@ -711,6 +757,30 @@ def build_runtime_provenance_report() -> Dict[str, Any]:
             "source_connected": True,
         },
         "rupture_simulation": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "simulated",
+            "source_connected": False,
+        },
+        "science_literature_layer": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "science_data_catalog": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "knowledge_engine": {
+            "implemented": True,
+            "operational_state": "experimental",
+            "data_currency": "estimated",
+            "source_connected": True,
+        },
+        "growth_twin_3d": {
             "implemented": True,
             "operational_state": "experimental",
             "data_currency": "simulated",

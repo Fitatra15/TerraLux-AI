@@ -10,7 +10,8 @@ from sqlalchemy import engine_from_config, pool
 
 from app.config import settings
 from app.db import Base
-import app.models  # noqa: F401 — ensure all 27 ORM tables are registered
+import app.models  # noqa: F401 — ensure all ORM tables are registered
+import app.science.models  # noqa: F401 — Axis 3 scientific record/graph tables
 
 config = context.config
 

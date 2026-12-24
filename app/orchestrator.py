@@ -32,6 +32,9 @@ INTENT_KEYWORDS: Dict[str, List[str]] = {
                "cost", "revenue", "profit", "sale"],
     "eo": ["satellite", "ndvi", "vegetation", "sentinel", "observation", "remote sensing", "index"],
     "vision": ["leaf", "disease", "photo", "diagnosis", "pest", "fungus", "blight", "leaf photo"],
+    "research": ["paper", "papers", "literature", "study", "studies", "citation", "doi",
+                 "openalex", "crossref", "semantic scholar", "evidence", "publication",
+                 "research", "abstract", "journal"],
 }
 
 AGENT_FOR_INTENT = {
@@ -40,6 +43,7 @@ AGENT_FOR_INTENT = {
     "market": "market_agent",
     "eo": "eo_agent",
     "vision": "vision_agent",
+    "research": "science_agent",
 }
 
 _STATUS_RANK = {"UNAVAILABLE": 0, "SIMULATED": 1, "ESTIMATED": 2, "REAL": 3}
@@ -49,7 +53,7 @@ def classify_intents(query: str) -> List[str]:
     lowered = (query or "").lower()
     matched = [intent for intent, keywords in INTENT_KEYWORDS.items() if any(k in lowered for k in keywords)]
     # Stable order: most specific specialists first; RAG fills general questions.
-    order = ["vision", "eo", "climate", "agronomy", "market"]
+    order = ["vision", "eo", "climate", "agronomy", "market", "research"]
     matched.sort(key=lambda i: order.index(i))
     return matched[:3]
 

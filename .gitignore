@@ -22,3 +22,6 @@ reports/passports/*.pdf
 # IDE
 .idea/
 .vscode/
+
+# Runtime science/HTTP connector cache (progressive ingestion, never committed)
+data/cache/

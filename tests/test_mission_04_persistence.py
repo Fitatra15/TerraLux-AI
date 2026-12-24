@@ -57,7 +57,12 @@ def test_alembic_baseline_upgrade_and_downgrade_on_temp_sqlite(tmp_path):
     assert "eo_observations" in tables
     assert "agent_traces" in tables
     assert "twin_scenarios" in tables
-    assert len(tables - {"alembic_version"}) == 30
+    # Axis 3 additive tables (0008_science_infrastructure)
+    assert "science_records" in tables
+    assert "science_graph_nodes" in tables
+    assert "science_graph_edges" in tables
+    # 30 Mission 1–2 tables + 3 Axis 3 tables; alembic_version excluded.
+    assert len(tables - {"alembic_version"}) == 33
 
     parcel_indexes = {idx["name"] for idx in inspector.get_indexes("parcels")}
     assert "ix_parcels_user_id" in parcel_indexes
