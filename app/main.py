@@ -1502,6 +1502,97 @@ def compare_twin_scenarios(
     return comparison
 
 # -------------------------------------------------------------
+# Mission 1.8 — Environmental Intelligence dossier
+# -------------------------------------------------------------
+@router.get("/parcels/{parcel_id}/environmental/dossier", tags=["Environmental"])
+def environmental_dossier(
+    parcel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.environmental_service import monitoring_dossier
+
+    parcel = require_parcel_owner(parcel_id, current_user, db)
+    return monitoring_dossier(parcel, db)
+
+
+@router.get("/parcels/{parcel_id}/environmental/ndvi-changes", tags=["Environmental"])
+def environmental_ndvi_changes(
+    parcel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.environmental_service import ndvi_change_alerts
+
+    parcel = require_parcel_owner(parcel_id, current_user, db)
+    return ndvi_change_alerts(parcel, db)
+
+
+@router.get("/environmental/species-checklist", tags=["Environmental"])
+def environmental_species_checklist(
+    country: str = Query("MDG", max_length=10),
+    current_user: User = Depends(get_current_user),
+):
+    from app.environmental_service import species_checklist
+
+    return species_checklist(country.upper())
+
+# -------------------------------------------------------------
+# Mission 1.9 — R&D registry, backtest and dataset governance
+# -------------------------------------------------------------
+@router.get("/rd/experiments", tags=["R&D"])
+def list_rd_experiments(current_user: User = Depends(get_current_user)):
+    from app.rd import list_experiments
+
+    return {"experiments": list_experiments()}
+
+
+@router.get("/rd/experiments/{experiment_id}", tags=["R&D"])
+def get_rd_experiment(experiment_id: str, current_user: User = Depends(get_current_user)):
+    from app.rd import get_experiment
+
+    record = get_experiment(experiment_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Experiment not found.")
+    return record
+
+
+@router.post("/rd/experiments/rules-v3-backtest", tags=["R&D"])
+def run_rd_rules_v3_backtest(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.rd import run_rules_v3_backtest, register_experiment
+
+    backtest = run_rules_v3_backtest(db)
+    record = register_experiment({
+        "name": "Rules-v3 recommendation backtest",
+        "family": "recommendation-rules-v3",
+        "status": "COMPLETED" if backtest["status"] == "REAL" else "BLOCKED_EXTERNAL",
+        "metrics": backtest.get("metrics") or {},
+        "confusion_matrix": backtest.get("confusion_matrix", {}),
+        "dataset_refs": [{"key": "rules_v3_ground_truth", "source": "backtest.GROUND_TRUTH_DATASET"}],
+        "reproducible_script": "backtest.py; app/rd/backtest.py",
+        "external_resources": ["expanded field-pilot ground-truth with held-out split"],
+        "notes": backtest.get("data_split_note") or backtest.get("note"),
+    })
+    return {"backtest": backtest, "experiment": record}
+
+
+@router.get("/rd/datasets/manifest", tags=["R&D"])
+def rd_dataset_manifest(current_user: User = Depends(get_current_user)):
+    from app.rd import build_dataset_manifest
+
+    return build_dataset_manifest()
+
+
+@router.get("/rd/model-card/leaf-vision", tags=["R&D"])
+def rd_leaf_model_card(current_user: User = Depends(get_current_user)):
+    from app.rd import validate_model_card
+
+    return validate_model_card()
+
+# -------------------------------------------------------------
 # 10. Crop Details (Fiche Plante)
 # -------------------------------------------------------------
 @router.get("/crops/{id}", response_model=PlantDetailOut, tags=["Agronomy"])

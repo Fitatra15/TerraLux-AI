@@ -1,0 +1,96 @@
+{
+  "experiments": [
+    {
+      "name": "Rules-v3 recommendation backtest",
+      "family": "recommendation-rules-v3",
+      "status": "COMPLETED",
+      "metrics": {
+        "coverage_count": 24,
+        "top1_count": 3,
+        "top3_count": 10,
+        "top1_pct": 12.5,
+        "top3_pct": 41.7,
+        "mrr": 0.2292
+      },
+      "confusion_matrix": {
+        "Poaceae": {
+          "Poaceae": 12,
+          "Fabaceae": 2
+        },
+        "Brassicaceae": {
+          "Poaceae": 3
+        },
+        "Malvaceae": {
+          "Euphorbiaceae": 2
+        },
+        "Rubiaceae": {
+          "Euphorbiaceae": 4
+        },
+        "Euphorbiaceae": {
+          "Fabaceae": 1
+        }
+      },
+      "dataset_refs": [
+        {
+          "key": "rules_v3_ground_truth",
+          "source": "backtest.GROUND_TRUTH_DATASET"
+        }
+      ],
+      "reproducible_script": "backtest.py; app/rd/backtest.py",
+      "external_resources": [
+        "expanded field-pilot ground-truth with held-out split"
+      ],
+      "notes": "Curated seed backtest; a field pilot held-out split (train/val/test with anti-leakage audits) remains required before any model release claim.",
+      "experiment_id": "exp_57dc63b193",
+      "created_at": "2026-12-24T08:15:35.680028+00:00",
+      "code_version": "main",
+      "model_card": null
+    },
+    {
+      "name": "Rules-v3 recommendation backtest",
+      "family": "recommendation-rules-v3",
+      "status": "COMPLETED",
+      "metrics": {
+        "coverage_count": 24,
+        "top1_count": 3,
+        "top3_count": 10,
+        "top1_pct": 12.5,
+        "top3_pct": 41.7,
+        "mrr": 0.2292
+      },
+      "confusion_matrix": {
+        "Poaceae": {
+          "Poaceae": 12,
+          "Fabaceae": 2
+        },
+        "Brassicaceae": {
+          "Poaceae": 3
+        },
+        "Malvaceae": {
+          "Euphorbiaceae": 2
+        },
+        "Rubiaceae": {
+          "Euphorbiaceae": 4
+        },
+        "Euphorbiaceae": {
+          "Fabaceae": 1
+        }
+      },
+      "dataset_refs": [
+        {
+          "key": "rules_v3_ground_truth",
+          "source": "backtest.GROUND_TRUTH_DATASET"
+        }
+      ],
+      "reproducible_script": "backtest.py; app/rd/backtest.py",
+      "external_resources": [
+        "expanded field-pilot ground-truth with held-out split"
+      ],
+      "notes": "Curated seed backtest; a field pilot held-out split (train/val/test with anti-leakage audits) remains required before any model release claim.",
+      "experiment_id": "exp_5b0a759f4b",
+      "created_at": "2026-12-24T08:17:21.373008+00:00",
+      "code_version": "main",
+      "model_card": null
+    }
+  ]
+}
