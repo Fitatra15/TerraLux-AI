@@ -293,6 +293,22 @@ def list_parcel_eo_observations(
         "observations": [serialize_observation(r) for r in rows],
     }
 
+@router.get("/parcels/{id}/eo/timeseries", tags=["Earth Observation"])
+def parcel_eo_timeseries(
+    id: str,
+    index_name: Optional[str] = Query(None, description="Filter to one index: NDVI | NDMI | NDWI | EVI"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Mission 1.1-D: persistent REAL Sentinel-2 scalar time series for an owned parcel.
+    Returns data_status=UNAVAILABLE with an empty series when no REAL acquisition exists;
+    never emits an illustrative or synthetic vegetation curve.
+    """
+    parcel = require_parcel_owner(id, current_user, db)
+    from app.eo.timeseries import build_parcel_timeseries
+    return build_parcel_timeseries(db, parcel.id, index_name=index_name)
+
 @router.get("/parcels/{id}/eo/observations/{observation_id}", tags=["Earth Observation"])
 def get_parcel_eo_observation(
     id: str,
