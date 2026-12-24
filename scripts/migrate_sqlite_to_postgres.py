@@ -21,7 +21,8 @@ from decimal import Decimal
 from typing import Any, Dict, List, Set, Tuple
 
 from sqlalchemy import (
-    Boolean, Column, Date, DateTime, Integer, JSON, MetaData, String, Table, Text, create_engine, inspect, text
+    Boolean, Column, Date, DateTime, Integer, JSON, MetaData, String, Table, Text,
+    create_engine, func, inspect, select
 )
 from sqlalchemy.engine import Engine
 
@@ -207,7 +208,8 @@ def analyze_source(sqlite_path: str) -> Dict[str, Any]:
                 table_counts[table_name] = 0
                 id_sets[table_name] = set()
                 continue
-            rows = [dict(r._mapping) for r in conn.execute(text(f'SELECT * FROM "{table_name}"')).fetchall()]
+            source_table = Base.metadata.tables[table_name]
+            rows = [dict(r._mapping) for r in conn.execute(source_table.select()).fetchall()]
             table_counts[table_name] = len(rows)
             if rows and "id" in rows[0]:
                 id_sets[table_name] = {str(r["id"]) for r in rows if r.get("id") is not None}
@@ -286,7 +288,7 @@ def migrate_database(
 
             table_obj = Base.metadata.tables[table_name]
             target_cols = {c.name for c in table_obj.columns}
-            rows = [dict(r._mapping) for r in sconn.execute(text(f'SELECT * FROM "{table_name}"')).fetchall()]
+            rows = [dict(r._mapping) for r in sconn.execute(table_obj.select()).fetchall()]
 
             active_rows: List[Dict[str, Any]] = []
             checks = FK_CHECKS.get(table_name, [])
@@ -349,13 +351,13 @@ def migrate_database(
             if active_rows:
                 pk_col = next(iter(table_obj.primary_key.columns)).name
                 existing_pks = {
-                    str(r[0]) for r in dconn.execute(text(f'SELECT "{pk_col}" FROM "{table_name}"')).fetchall()
+                    str(r[0]) for r in dconn.execute(select(table_obj.c[pk_col])).fetchall()
                 }
                 to_insert = [r for r in active_rows if str(r.get(pk_col, "")) not in existing_pks]
                 if to_insert:
                     dconn.execute(table_obj.insert(), to_insert)
 
-            target_total = dconn.execute(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar() or 0
+            target_total = dconn.execute(select(func.count()).select_from(table_obj)).scalar() or 0
             migrated_counts[table_name] = int(target_total)
 
     # Parity check: source_count == active_target_count + archived_fk_count (+ quarantined_parcels)

@@ -38,6 +38,7 @@ _CHILD_TABLES = (
     ("events", "event"),
     ("soil_profiles", "soil_profile"),
 )
+_ALLOWED_CHILD_TABLES = {name for name, _label in _CHILD_TABLES}
 
 
 def _rows(db: Session, sql: str, limit: int) -> List[dict]:
@@ -80,26 +81,22 @@ def collect_ownership_report(db: Session, sample_limit: int = 50) -> Dict[str, A
 
     dangling: Dict[str, Dict[str, Any]] = {}
     for table, label in _CHILD_TABLES:
-        count = db.execute(
-            text(
-                f"""
-                SELECT COUNT(*) FROM {table} AS child
-                LEFT JOIN parcels AS p ON child.parcel_id = p.id
-                WHERE p.id IS NULL
-                """
-            )
-        ).scalar() or 0
-        samples = _rows(
-            db,
-            f"""
+        if table not in _ALLOWED_CHILD_TABLES:
+            raise ValueError(f"Unsupported child table for ownership audit: {table!r}")
+        count_sql = f"""
+            SELECT COUNT(*) FROM {table} AS child
+            LEFT JOIN parcels AS p ON child.parcel_id = p.id
+            WHERE p.id IS NULL
+            """  # nosec B608: table name is a static allowlist member
+        count = db.execute(text(count_sql)).scalar() or 0
+        sample_sql = f"""
             SELECT child.id, child.parcel_id
             FROM {table} AS child
             LEFT JOIN parcels AS p ON child.parcel_id = p.id
             WHERE p.id IS NULL
             LIMIT :limit
-            """,
-            sample_limit,
-        )
+            """  # nosec B608: table name is a static allowlist member
+        samples = _rows(db, sample_sql, sample_limit)
         dangling[table] = {
             "label": label,
             "count": count,
