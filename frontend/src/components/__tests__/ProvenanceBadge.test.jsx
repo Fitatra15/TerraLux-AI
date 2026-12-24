@@ -30,4 +30,38 @@ describe('ProvenanceBadge', () => {
       screen.getByRole('button', { name: /data provenance: unavailable/i })
     ).toHaveTextContent('UNAVAILABLE');
   });
+
+  it.each([
+    ['ESTIMATED', 'rule engines, models, or reference catalogs'],
+    ['SIMULATED', 'hypothetical scenario model'],
+    ['UNAVAILABLE', 'currently unavailable'],
+  ])('renders the honest %s label and English methodological description', async (status, descriptionFragment) => {
+    render(<ProvenanceBadge provenance={{ status }} />);
+    const button = screen.getByRole('button', { name: new RegExp(`data provenance: ${status.toLowerCase()}`, 'i') });
+    expect(button).toHaveTextContent(status);
+    await userEvent.click(button);
+    expect(screen.getByText(new RegExp(descriptionFragment, 'i'))).toBeInTheDocument();
+  });
+
+  it('renders explicit limitations in the expanded provenance panel', async () => {
+    render(
+      <ProvenanceBadge
+        provenance={{
+          status: 'ESTIMATED',
+          source: 'Rule-based proxy',
+          limitations: ['Not a field measurement.', 'No carbon-credit certification.'],
+        }}
+      />
+    );
+    await userEvent.click(screen.getByRole('button', { name: /data provenance: estimated/i }));
+    expect(screen.getByText('Not a field measurement.')).toBeInTheDocument();
+    expect(screen.getByText('No carbon-credit certification.')).toBeInTheDocument();
+  });
+
+  it('falls back to UNAVAILABLE for an unrecognized status string', () => {
+    render(<ProvenanceBadge provenance={{ status: 'MAYBE' }} />);
+    expect(
+      screen.getByRole('button', { name: /data provenance: unavailable/i })
+    ).toHaveTextContent('UNAVAILABLE');
+  });
 });
