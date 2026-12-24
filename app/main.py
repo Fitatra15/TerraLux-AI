@@ -46,6 +46,7 @@ from app.geometry import (
     validate_and_normalize_geojson,
 )
 from app.engine import get_recommendation
+from app.provenance import DataStatus
 from app.photo_utils import (
     safe_photo_path as _safe_photo_path,
     delete_parcel_photo_records_and_files as _delete_parcel_photo_records_and_files,
@@ -1421,6 +1422,141 @@ def weather_stage_brief(
             crop_name = top.plant.name_en or top.plant.scientific_name or top.plant.name_fr
 
     return stage_brief(parcel.country or "MDG", crop_name, stage, reference)
+
+# -------------------------------------------------------------
+# Mission 1.3 — Climate Intelligence (GDD, water balance, anomalies, alerts)
+# -------------------------------------------------------------
+@router.get("/parcels/{id}/climate/gdd", tags=["Climate"])
+def parcel_climate_gdd(
+    id: str,
+    crop_id: Optional[str] = Query(None),
+    days: int = Query(365, ge=30, le=366),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Observed-history Growing Degree Days; crop base temperature when a crop is selected."""
+    parcel = require_parcel_owner(id, current_user, db)
+    from app import climate_service as cs
+
+    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=days)
+    base = cs.DEFAULT_BASE_TEMP_C
+    crop_name = None
+    if crop_id:
+        plant = db.query(Plant).filter(Plant.id == crop_id).first()
+        if plant:
+            base = plant.temp_min or base
+            crop_name = plant.name_en or plant.scientific_name or plant.name_fr
+    if series["data_status"] != "REAL":
+        return {
+            "data_status": "UNAVAILABLE",
+            "crop": crop_name,
+            "base_temp_c": base,
+            "gdd": None,
+            "message": series.get("error") or "NASA POWER observed series unavailable.",
+            "provenance": cs.climate_provenance(
+                DataStatus.UNAVAILABLE,
+                "gdd_simple_base_method",
+                "No observed thermal series available.",
+                ["GDD requires observed Tmax/Tmin; no forecast extrapolation used."],
+            ),
+        }
+    gdd = cs.gdd_series(series["daily"], base)
+    gdd["crop"] = crop_name
+    gdd["data_status"] = "REAL"
+    gdd["days_observed"] = series["days_observed"]
+    gdd["provenance"] = cs.climate_provenance(
+        DataStatus.REAL,
+        "gdd_simple_base_method",
+        "Grid-cell average; local frost pockets and irrigation modify actual thermal accumulation.",
+        ["GDD advisory only; phenology calendars remain crop-specific and locally validated."],
+    )
+    return gdd
+
+
+@router.get("/parcels/{id}/climate/water-balance", tags=["Climate"])
+def parcel_climate_water_balance(
+    id: str,
+    days: int = Query(365, ge=30, le=366),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """FAO-56 Hargreaves ET0 with a parcel soil-water bucket; REAL only with observed rain/T."""
+    parcel = require_parcel_owner(id, current_user, db)
+    from app import climate_service as cs
+
+    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=days)
+    if series["data_status"] != "REAL":
+        return {
+            "data_status": "UNAVAILABLE",
+            "water_balance": None,
+            "message": series.get("error") or "Observed rainfall/ET series unavailable.",
+            "provenance": cs.climate_provenance(
+                DataStatus.UNAVAILABLE,
+                "hargreaves_et0_bucket_balance",
+                "No observed water-balance input series available.",
+                ["Bucket model assumes a uniform root zone; soil layering and mulch change actual retention."],
+            ),
+        }
+    balance = cs.water_balance_series(series["daily"], parcel.latitude)
+    balance["data_status"] = "REAL"
+    balance["provenance"] = cs.climate_provenance(
+        DataStatus.REAL,
+        "hargreaves_et0_bucket_balance",
+        "Reference ET0 (not crop evapotranspiration); soil water holding capacity is a parameter.",
+        ["No irrigation schedule generated; economic irrigation decisions require soil moisture sensors."],
+    )
+    return balance
+
+
+@router.get("/parcels/{id}/climate/anomalies", tags=["Climate"])
+def parcel_climate_anomalies(
+    id: str,
+    recent_days: int = Query(30, ge=14, le=60),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Recent-vs-record temperature anomaly over observed NASA POWER history."""
+    parcel = require_parcel_owner(id, current_user, db)
+    from app import climate_service as cs
+
+    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=365)
+    anomalies = cs.recent_anomalies(series.get("daily", []), recent_days=recent_days)
+    anomalies["provenance"] = cs.climate_provenance(
+        DataStatus.REAL if anomalies["status"] == "REAL" else DataStatus.UNAVAILABLE,
+        "recent_vs_record_zscore",
+        "One-year record only; long-term climatological normals (30 yr) not yet wired.",
+        ["Z-score flags short-term departure, not a climate trend attribution."],
+    )
+    return anomalies
+
+
+@router.get("/parcels/{id}/climate/alerts", tags=["Climate"])
+def parcel_climate_alerts(
+    id: str,
+    crop_id: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Observed-history frost / heat / drought alerts plus GDACS tropical-cyclone proximity."""
+    parcel = require_parcel_owner(id, current_user, db)
+    from app import climate_service as cs
+    from app.realtime_weather import get_near_realtime_cyclone_threats
+
+    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=365)
+    base = cs.DEFAULT_BASE_TEMP_C
+    if crop_id:
+        plant = db.query(Plant).filter(Plant.id == crop_id).first()
+        if plant and plant.temp_min:
+            base = plant.temp_min
+    threats = get_near_realtime_cyclone_threats(parcel.latitude, parcel.longitude)
+    result = cs.climate_alerts(series.get("daily", []), base_temp_c=base, cyclone_threats=threats)
+    result["provenance"] = cs.climate_provenance(
+        DataStatus.REAL if result["status"] == "REAL" else DataStatus.UNAVAILABLE,
+        "rule_based_observed_alerts",
+        "Rules are advisory thresholds; field scouting validates actual stress.",
+        ["Cyclone feed is proximity-based; track advisories from national meteorological services for decisions."],
+    )
+    return result
 
 
 # -------------------------------------------------------------

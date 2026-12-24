@@ -15,6 +15,7 @@ import LeafDiagnoseModal from '../components/LeafDiagnoseModal';
 import AuthenticatedImage from '../components/AuthenticatedImage';
 import ProvenanceBadge from '../components/ProvenanceBadge';
 import EarthObservationPanel from '../components/EarthObservationPanel';
+import ClimatePanel from '../components/ClimatePanel';
 import ParcelMapDrawer, { geoJsonToLeafletPolygons } from '../components/ParcelMapDrawer';
 import { 
   getNasaGibsTileUrl, 
@@ -842,6 +843,8 @@ export default function ParcelDetail() {
       </div>
 
       {/* Mission 1.1-C — Real Sentinel-2 L2A Earth Observation Panel */}
+      <ClimatePanel parcelId={id} />
+
       <EarthObservationPanel parcelId={id} hasGeometry={Boolean(geometryInfo?.has_geometry)} />
 
       {/* Floating Chatbot Widget (Prompt 7) */}
