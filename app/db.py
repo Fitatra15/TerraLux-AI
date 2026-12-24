@@ -137,19 +137,19 @@ def init_db():
 
     if settings.LEGACY_SCHEMA_AUTO_PATCH:
         logger.warning(
-            "LEGACY_SCHEMA_AUTO_PATCH=True : application des patches manuels pour %s. "
-            "Privilégiez 'alembic upgrade head'.",
+            "LEGACY_SCHEMA_AUTO_PATCH=True: applying manual patches for %s. "
+            "Prefer 'alembic upgrade head'.",
             gaps,
         )
         try:
             with engine.connect() as conn:
                 _apply_legacy_auto_patch(conn)
         except Exception as exc:
-            logger.error("Échec du patch de schéma hérité : %s", exc)
+            logger.error("Legacy schema patch failed: %s", exc)
             raise
     else:
         logger.warning(
-            "Écarts de schéma détectés (%s). Aucune modification silencieuse effectuée : "
-            "exécutez 'alembic upgrade head'.",
+            "Schema gaps detected (%s). No silent modification was applied: "
+            "run 'alembic upgrade head'.",
             gaps,
         )

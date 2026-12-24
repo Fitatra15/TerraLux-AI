@@ -527,7 +527,8 @@ def execute_backend_function(name: str, args: Dict[str, Any], db: Session, user_
         try:
             recs = get_recommendation(parcel.id, db)
         except Exception:
-            pass
+            logger.debug("Recommendation lookup failed for parcel %s", parcel.id, exc_info=True)
+            recs = []
 
         return {
             "parcel_id": parcel.id,

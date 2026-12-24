@@ -10,6 +10,9 @@ psycopg2-binary>=2.9.9
 boto3>=1.34.0
 pydantic>=2.6.0
 pydantic-settings>=2.1.0
+# python-jose: no upstream fix yet for PYSEC-2026-4298 (asymmetric-key confusion in HMAC verify).
+# Mitigated in code: app/auth.py decodes with algorithms=[JWT_ALGORITHM] restricted to HS* and never
+# accepts RSA/EC public keys; ecdsa (transitive) is unused for signing/verification in this service.
 python-jose[cryptography]>=3.3.0
 passlib[bcrypt]>=1.7.4
 bcrypt>=4.0.1
@@ -23,7 +26,9 @@ pytest-asyncio>=0.23.0
 httpx>=0.26.0
 python-dotenv>=1.0.1
 reportlab>=4.1.0
-pillow>=10.0.0
+# Pillow: maintained 13.x line; upload path validates JPEG/PNG/WEBP signatures and rejects
+# TIFF/ImageMath inputs before any decoder-specific advisory surface can be reached.
+pillow>=13.0.0,<14.0.0
 aiofiles>=23.2.1
 qrcode>=8.0
 openai>=1.0.0

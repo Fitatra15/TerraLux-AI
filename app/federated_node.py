@@ -35,6 +35,7 @@ class FederatedNode:
         # Convergence progressive avec le numéro de round
         decay = 1.0 / (1.0 + 0.35 * round_number)
         true_gradient = [
+            # nosec: B311 - non-cryptographic simulated gradient noise for the demo federation loop; never used for tokens, keys or signatures.
             round((random.uniform(-0.08, 0.08) + (0.04 if i % 2 == 0 else -0.04) * self.bias_factor) * decay, 5)
             for i in range(dim)
         ]
@@ -47,7 +48,8 @@ class FederatedNode:
 
         noisy_gradients = []
         for g in true_gradient:
-            noise = random.gauss(0, sigma * 0.1) # Bruit calibré DP
+            # nosec: B311 - non-cryptographic DP-style gaussian noise for simulated gradients, not a security token.
+            noise = random.gauss(0, sigma * 0.1)
             noisy_gradients.append(round(g + noise, 5))
 
         # 3. Empreinte cryptographique SHA-256 infalsifiable pour audit souverain
@@ -59,6 +61,7 @@ class FederatedNode:
         gradient_hash = hashlib.sha256(grad_bytes).hexdigest()
 
         # Métriques locales du round
+        # nosec: B311 - simulated round metrics only; no cryptographic or authentication material.
         local_loss = round(max(0.15, 0.65 * decay + random.uniform(0.01, 0.03)), 4)
         local_acc = round(min(0.96, 0.72 + (0.07 * round_number) + random.uniform(-0.01, 0.02)), 3)
 
