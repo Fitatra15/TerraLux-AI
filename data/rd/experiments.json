@@ -41,8 +41,8 @@
         "expanded field-pilot ground-truth with held-out split"
       ],
       "notes": "Curated seed backtest; a field pilot held-out split (train/val/test with anti-leakage audits) remains required before any model release claim.",
-      "experiment_id": "exp_e131b46405",
-      "created_at": "2026-12-24T08:26:59.074275+00:00",
+      "experiment_id": "exp_ef1c75dd34",
+      "created_at": "2026-12-24T08:46:30.035123+00:00",
       "code_version": "main",
       "model_card": null
     }
