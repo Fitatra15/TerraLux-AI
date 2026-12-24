@@ -59,7 +59,12 @@ def register_experiment(record: Dict[str, Any], path: Optional[Path] = None) -> 
         "dataset_refs": record.get("dataset_refs", []),
     })
     data = _load(path)
-    data["experiments"] = [e for e in data["experiments"] if e.get("experiment_id") != experiment_id]
+    stable_key = (record.get("name"), record.get("family"))
+    data["experiments"] = [
+        e for e in data["experiments"]
+        if e.get("experiment_id") != experiment_id
+        and (e.get("name"), e.get("family")) != stable_key
+    ]
     data["experiments"].append(enriched)
     _save(data, path)
     return enriched

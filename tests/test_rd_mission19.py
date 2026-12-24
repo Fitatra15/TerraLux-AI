@@ -41,6 +41,24 @@ def test_registry_roundtrip_with_metrics_and_confusion(tmp_path):
     assert len(list_experiments(path=path)) == 1
 
 
+def test_registry_dedupe_stable_name_family(tmp_path):
+    from app.rd.registry import register_experiment, list_experiments
+
+    path = tmp_path / "experiments.json"
+    payload = {
+        "name": "Rules-v3 recommendation backtest",
+        "family": "recommendation-rules-v3",
+        "status": "COMPLETED",
+        "metrics": {},
+    }
+    first = register_experiment(payload, path=path)
+    second = register_experiment(dict(payload, status="COMPLETED"), path=path)
+    entries = [e for e in list_experiments(path=path) if e["name"] == payload["name"]]
+    assert len(entries) == 1
+    assert entries[0]["experiment_id"] == second["experiment_id"]
+    assert first["experiment_id"] != second["experiment_id"]
+
+
 def test_dataset_manifest_hashes_files_and_screens_pii():
     from app.rd.datasets import build_dataset_manifest, scan_text_pii
 
