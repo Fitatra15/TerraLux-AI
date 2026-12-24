@@ -154,9 +154,9 @@
 
 | Category | Local implementation | Automated test evidence | External/deployment status |
 |---|---|---|---|
-| Backend workflow and owner isolation | Implemented | `254 passed, 2 skipped` | Not deployed to a live host from this sandbox |
+| Backend workflow and owner isolation | Implemented | `254 passed, 2 skipped`; Render `/api/health` returns HTTP 200 and latest revision; SPA root returns HTTP 200; anonymous readiness returns 401 | Authenticated production readiness output, PostgreSQL/S3-backed operations and live external data sources still unverified |
 | Persistence and migrations | SQLite/local disk + backup scripts + Alembic chain | Persistence and migration tests; clean `0007` upgrade | Managed PostgreSQL/PostGIS and S3/MinIO not provisioned |
-| Security hardening | Auth, rate limiting, upload validation, readiness auth, security headers | Bandit medium+ clean; dependency policy zero blockers; header tests | Production host TLS/env-secret rotation still required |
+| Security hardening | Auth, rate limiting, upload validation, readiness auth, security headers | Bandit medium+ clean; dependency policy zero blockers; header tests; public Render response carries `nosniff`, `DENY`, referrer and permissions-policy headers | HSTS emission, secret rotation and authenticated production policy still require environment confirmation |
 | Frontend | Panels, badges, English-only provenance labels | Vitest `9 passed`; production Vite build green | Live static serving depends on production build/deploy |
 | Scientific data | Rules, climate cache, offline RAG, simulated twin, ESTIMATED biomass | Unit/workflow tests assert status labels | No live Sentinel pixels, ONNX weights, market feed, biodiversity registry, or field ground truth yet |
 
@@ -166,9 +166,9 @@
 2. Managed PostgreSQL/PostGIS instance, S3/MinIO bucket, production backups and restore drill.
 3. Licensed field dataset, GPU training run, held-out metrics and validated ONNX artifact (`<25 MB`).
 4. Live commodity/FX provider keys, Tavily web-search key, GBIF/CITES/WDPA access.
-5. Production URL verification: `/health`, authenticated readiness response, SPA `dist` serving, env secrets and JWT/POSTGRES/S3 configuration.
+5. Production follow-up: obtain an authenticated session to read `/api/system/deployment-readiness`, provision PostgreSQL/PostGIS + S3/MinIO, confirm production `ENVIRONMENT`, rotate legacy secrets, and execute the backup/restore drill.
 
-**Deployment statement:** the application is implementation-complete and locally validated for the Mission 1/Mission 2 scope; it is **not** claimed as externally deployed or scientifically validated against field observations until the live-host and data-source checks above produce evidence.
+**Deployment statement:** the latest commit (`3dd03a6`) is served by the Render web service: public `/api/health` returns HTTP 200 with that revision, the SPA root returns HTTP 200, baseline security headers are present, and anonymous access to the readiness endpoint correctly returns 401. This is liveness/front-door evidence only; authenticated readiness, managed PostgreSQL/PostGIS, durable S3, CDSE imagery, ONNX inference and external registry data are not verified operational from this environment. No scientific observation or production data claim is inferred from that health check.
 
 ---
 

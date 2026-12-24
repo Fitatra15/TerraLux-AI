@@ -121,6 +121,12 @@ uvicorn app.main:app --reload --port 8000
 
 No secret may be committed; production keys are Render secrets (`sync: false` in `render.yaml`).
 
+### Production front-door check (liveness only)
+```bash
+curl https://terralux-ai.onrender.com/api/health
+```
+A 200 response reports the running Git revision and serves the SPA root, but it does **not** verify PostgreSQL/PostGIS, S3, CDSE imagery, ONNX inference, external prices or biodiversity registries. Call `/api/system/deployment-readiness` with an authenticated operator token to review those non-secret gate states.
+
 ---
 
 ## 📑 Key API Endpoints (interactive docs: `/docs` when enabled)
