@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(case_sensitive=True, env_file=".env", extra="allow")
 
     PROJECT_NAME: str = "TerraLux AI"
-    VERSION: str = "1.0.0"
+    VERSION: str = "2.0.0"
     API_V1_STR: str = ""
     ENVIRONMENT: str = "development"
 

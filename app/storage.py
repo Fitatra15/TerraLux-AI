@@ -170,11 +170,11 @@ class S3CompatibleStorageBackend(StorageBackend):
             import boto3  # type: ignore
         except ImportError as exc:
             raise RuntimeError(
-                "Le package 'boto3' est requis pour STORAGE_BACKEND='s3'. "
-                "Installez-le ou conservez STORAGE_BACKEND='local'."
+                "The 'boto3' package is required for STORAGE_BACKEND='s3'. "
+                "Install it or keep STORAGE_BACKEND='local'."
             ) from exc
         if not self._access_key or not self._secret_key:
-            raise RuntimeError("S3_ACCESS_KEY et S3_SECRET_KEY doivent être définis pour STORAGE_BACKEND='s3'.")
+            raise RuntimeError("S3_ACCESS_KEY and S3_SECRET_KEY must be set for STORAGE_BACKEND='s3'.")
         self._client = boto3.client(
             "s3",
             endpoint_url=self.endpoint_url,

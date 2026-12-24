@@ -1,46 +1,24 @@
-# Intégration TFLite Embarquée pour Application Mobile (React Native)
+# Mobile Edge CV — Planning Note (not implemented)
 
-Ce document décrit la procédure de déploiement du modèle de diagnostic foliaire TerraLux AI sur mobile sans connexion internet (edge inference).
+> **Status: planning only.** No TFLite artifact, no React Native project, and no edge inference code exists in this repository. The numbers previously listed here (file size, latency, class count) were unverified goals and have been removed. On-device work can only begin after a trained and evaluated ONNX/TFLite model exists (Mission 0.5).
 
-## 1. Caractéristiques du Modèle TFLite
+## Goal
 
-- **Format** : TensorFlow Lite int8 quantifié (`terralux_leaf_int8.tflite`)
-- **Taille** : ~14.8 Mo (Strictement inférieur au seuil de 30 Mo)
-- **Entrée** : Tenseur RGB normalisé `(1, 224, 224, 3)`
-- **Sortie** : Probabilités Softmax pour 6 classes de maladies (Mildiou, Pyriculariose, Mosaïque, Rouille jaune, Alternariose, Feuille saine)
-- **Latence moyenne** : 42 ms sur smartphone Android d'entrée de gamme
+Run a leaf-diagnosis model offline on a phone, with optional later synchronization to the backend when connectivity returns.
 
----
+## Prerequisites (all currently open)
 
-## 2. Intégration dans React Native
+1. Curated and license-audited plant-disease dataset (see `scripts/audit_leaf_dataset.py`).
+2. Trailed model with held-out macro-F1 and confusion matrix (`scripts/train_leaf_model.py`).
+3. Validated ONNX artifact ≤25 Mo served by the backend `OnnxLeafModelBackend`.
+4. Only after step 3: convert to int8 TFLite and benchmark on real devices (latency and size must be measured, not assumed).
 
-Utiliser la bibliothèque `@tensorflow/tfjs-react-native` ou `react-native-fast-tflite` :
+## Candidate integration (future, not started)
 
-```bash
-npm install react-native-fast-tflite
-```
+React Native options to evaluate when the model exists: `react-native-fast-tflite` or `@tensorflow/tfjs-react-native`.
 
-### Exemple d'inférence locale :
+## Synchronization contract
 
-```typescript
-import { loadTensorflowModel } from 'react-native-fast-tflite';
-
-const model = await loadTensorflowModel(
-  require('../assets/models/terralux_leaf_int8.tflite')
-);
-
-export async function runLocalDiagnosis(imageBuffer: Uint8Array) {
-  const output = await model.run([imageBuffer]);
-  const scores = output[0];
-  // Récupération de la classe dominante
-  return parseTopPrediction(scores);
-}
-```
-
----
-
-## 3. Double Confiance et Synchronisation
-
-Sur le terrain (Madagascar Diana ou zones rurales du Luxembourg) :
-1. L'application calcule immédiatement la confiance image locale.
-2. Dès qu'un réseau 2G/3G ou Wi-Fi est disponible, la requête est transmise à l'endpoint `POST /parcels/{id}/diagnose` pour exécuter la **fusion multimodale** avec les données NASA POWER et SoilGrids.
+- Mobile inference must carry the same honesty states as the backend: `no_image`, `poor_quality`, `model_unavailable`, `uncertain`, `insufficient_evidence`.
+- A low-confidence mobile result must never be promoted to a diagnosis offline; the server endpoint `POST /parcels/{id}/diagnose` remains authoritative when reachable.
+- No synthetic class list or accuracy number may be published before the field dataset is trained on.

@@ -5,6 +5,9 @@ sqlalchemy>=2.0.25
 alembic>=1.13.0
 geoalchemy2>=0.14.3
 psycopg2-binary>=2.9.9
+# S3-compatible object storage (Mission 0.4 backend in app/storage.py; lazy import,
+# required when STORAGE_BACKEND=s3; no AWS-only dependency for local/demo mode).
+boto3>=1.34.0
 pydantic>=2.6.0
 pydantic-settings>=2.1.0
 python-jose[cryptography]>=3.3.0

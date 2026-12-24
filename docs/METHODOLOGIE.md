@@ -59,8 +59,8 @@ Crop stages covered (3 to 38 months and beyond): establishment, vegetative, flow
 
 ## 9. Tests and Quality
 
-- `pytest` suite: isolated temporary SQLite database and temporary upload/report directories (reconciled worktree suite executed after final edits).
-- Local backtest: Top-1 20.8%, Top-3 91.7%, MRR 0.535 on 24 demo rows; this is **not** a production statistical validation.
+- `pytest` suite: isolated temporary SQLite database and temporary upload/report directories; offline execution (no live external calls). Consolidation run: 181 collected cases, 179 passed, 2 skipped (legacy `terralux.db` migration-verification fixture absent on a fresh machine).
+- Latest committed local backtest (`reports/last_run.json`, `rules-v2`, n=21 matched rows): Top-1 14.3 %, Top-3 47.6 %, MRR 0.286; **below the 70 % Top-3 pilot threshold, not pilot-ready**. Previously quoted figures (Top-1 20.8 %, Top-3 91.7 %, MRR 0.535, n=24) are not reproduced by any committed report artifact and must not be cited as current results. This is **not** a production statistical validation.
 - Before production: larger real-world dataset, expert calibration, legal review, and security hardening.
 
 ## 10. Public Data Sources Used

@@ -169,7 +169,7 @@ class ParcelEconomicsResponse(BaseModel):
 class RecommendationResponse(BaseModel):
     parcel_id: str
     top3: List[CropRecommendationItem]
-    engine_version: str = "rules-v1"
+    engine_version: str = "rules-v2"
     provenance: Optional[Dict[str, Any]] = None
 
 # --- Events ---

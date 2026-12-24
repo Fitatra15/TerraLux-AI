@@ -818,7 +818,7 @@ def parcel_recommendations(
     parcel = require_parcel_owner(id, current_user, db)
     top3 = get_recommendation(parcel.id, db)
     from app.provenance import build_recommendation_provenance
-    engine_ver = "rules-v1"
+    engine_ver = "rules-v2"
     return RecommendationResponse(
         parcel_id=parcel.id,
         top3=top3,
@@ -1062,10 +1062,16 @@ def chat_endpoint(
             session_id=res.get("session_id"),
             message_id=res.get("message_id")
         )
-    except Exception:
+    except Exception as exc:
+        # Never synthesize a tool-backed answer on failure; log and return an
+        # honest unavailable message (see risk register R-08 / broad-exception debt).
+        logger.exception("Chat agent failed for user %s: %s", current_user.id, exc)
         return ChatResponse(
-            response="Hello! I am your TerraLux AI agronomic assistant. I can analyze your soil physics, justify crop recommendations using NASA POWER and SoilGrids, or check disease risks for your parcel.",
-            tool_calls=[]
+            response=(
+                "The agronomic assistant could not complete this request right now. "
+                "No recommendation was generated; please retry or contact support."
+            ),
+            tool_calls=[],
         )
 
 @router.post("/chat/feedback", response_model=ChatFeedbackOut, tags=["Chat"])

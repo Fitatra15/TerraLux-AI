@@ -255,14 +255,20 @@ def assess_market_risk(parcel_id: str, crop_name: str, db: Session) -> Dict[str,
 
 def calculate_expected_yield(parcel_id: str, db: Session) -> Dict[str, Any]:
     """
-    Calcule le rendement estimé (t/ha), la production totale (t), le revenu brut (€ / MGA)
-    et la marge nette pour chaque culture recommandée sur la surface réelle de la parcelle.
+    Estimated yield (t/ha), total production (t), gross revenue (EUR / MGA) and
+    net margin for each recommended crop on the parcel's actual area.
+
+    Honesty rule (R-07): an unknown parcel ID returns an explicit error. There is
+    deliberately no ``db.query(Parcel).first()`` fallback that would attach economic
+    estimates to an arbitrary, possibly foreign, parcel.
     """
     parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first()
     if not parcel:
-        parcel = db.query(Parcel).first()
-    if not parcel:
-        return {"error": f"Parcelle ID '{parcel_id}' introuvable."}
+        return {
+            "parcel_found": False,
+            "error": f"Parcel ID '{parcel_id}' not found.",
+            "data_status": "UNAVAILABLE",
+        }
 
     area_ha = float(parcel.area_ha or 1.0)
     country = parcel.country or ("MDG" if parcel.latitude < 0 else "LUX")

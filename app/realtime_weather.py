@@ -127,9 +127,13 @@ def get_realtime_weather_open_meteo(lat: float, lon: float) -> Dict[str, Any]:
 
 def get_realtime_soil_moisture_sport_lis(lat: float, lon: float) -> Dict[str, Any]:
     """
-    Indice d'humidité du sol en temps réel inspiré de NASA SPoRT-LIS (Land Information System).
-    Interroge les couches d'humidité volumétrique du sol (0-1cm, 1-3cm, 3-9cm).
-    Déclenche une alerte sécheresse si le percentile < 20%.
+    Near-real-time soil moisture proxy derived from Open-Meteo soil physics layers
+    (0-1 cm, 1-3 cm, 3-9 cm), mapped onto a SPoRT-LIS-style percentile scale.
+
+    Honesty contract:
+    - data_status = "REAL" only when upstream returned usable observations.
+    - On timeout/HTTP error/empty series, returns data_status = "UNAVAILABLE" with
+      numeric fields set to None. No static placeholder numbers are synthesized.
     """
     cache_key = f"soil_moist_{lat:.3f}_{lon:.3f}"
     now = time.time()
@@ -154,52 +158,61 @@ def get_realtime_soil_moisture_sport_lis(lat: float, lon: float) -> Dict[str, An
             m1_3 = [v for v in hourly.get("soil_moisture_1_to_3cm", []) if v is not None]
             m3_9 = [v for v in hourly.get("soil_moisture_3_to_9cm", []) if v is not None]
 
-            # Moyenne des dernières 24h
-            recent_0_1 = sum(m0_1[-24:]) / max(1, len(m0_1[-24:])) if m0_1 else 0.25
-            recent_3_9 = sum(m3_9[-24:]) / max(1, len(m3_9[-24:])) if m3_9 else 0.25
-            mean_moisture = (recent_0_1 + recent_3_9) / 2.0
+            recent_0_1 = sum(m0_1[-24:]) / max(1, len(m0_1[-24:])) if m0_1 else None
+            recent_3_9 = sum(m3_9[-24:]) / max(1, len(m3_9[-24:])) if m3_9 else None
 
-            # Conversion en percentile SPoRT-LIS (capacité au champ typique entre 0.10 et 0.45 m3/m3)
-            # En deçà de 0.15 m3/m3, point de flétrissement permanent atteint (< 20ème percentile)
-            min_field = 0.08
-            max_field = 0.42
-            clamped = max(min_field, min(max_field, mean_moisture))
-            percentile = round(((clamped - min_field) / (max_field - min_field)) * 100.0, 1)
+            if recent_0_1 is not None and recent_3_9 is not None:
+                mean_moisture = (recent_0_1 + recent_3_9) / 2.0
 
-            is_drought = percentile < 20.0
-            severity = "Normal"
-            if percentile < 5.0:
-                severity = "Sécheresse Exceptionnelle (Percentile < 5%)"
-            elif percentile < 10.0:
-                severity = "Sécheresse Sévère (Percentile < 10%)"
-            elif percentile < 20.0:
-                severity = "Sécheresse Modérée / Déficit hydrique (Percentile < 20%)"
+                # Map volumetric water content to a SPoRT-LIS-style percentile.
+                # Field capacity reference band 0.08-0.42 m3/m3 (operational heuristic).
+                min_field = 0.08
+                max_field = 0.42
+                clamped = max(min_field, min(max_field, mean_moisture))
+                percentile = round(((clamped - min_field) / (max_field - min_field)) * 100.0, 1)
 
-            result = {
-                "source": "NASA SPoRT-LIS & Open-Meteo Soil Physics",
-                "volumetric_soil_moisture_m3_m3": round(mean_moisture, 3),
-                "sport_lis_percentile": percentile,
-                "is_drought_alert": is_drought,
-                "drought_severity": severity,
-                "status": "Alerte sécheresse active" if is_drought else "Humidité satisfaisante",
-                "recommendation": (
-                    "Irrigation de sauvegarde recommandée ou réduction de l'évapotranspiration par paillage."
-                    if is_drought else
-                    "Niveau hydrique du sol suffisant pour l'alimentation racinaire."
-                )
-            }
-            _WEATHER_CACHE[cache_key] = {"timestamp": now, "data": result}
-            return result
+                is_drought = percentile < 20.0
+                if percentile < 5.0:
+                    severity = "Exceptional drought (percentile < 5%)"
+                elif percentile < 10.0:
+                    severity = "Severe drought (percentile < 10%)"
+                elif percentile < 20.0:
+                    severity = "Moderate drought / soil water deficit (percentile < 20%)"
+                else:
+                    severity = "Normal"
+
+                result = {
+                    "data_status": "REAL",
+                    "source": "Open-Meteo soil physics layers, SPoRT-LIS-style percentile heuristic",
+                    "volumetric_soil_moisture_m3_m3": round(mean_moisture, 3),
+                    "sport_lis_percentile": percentile,
+                    "is_drought_alert": is_drought,
+                    "drought_severity": severity,
+                    "status": "Drought alert active" if is_drought else "Soil moisture adequate for root uptake",
+                    "recommendation": (
+                        "Consider supplemental irrigation or reduce evapotranspiration through mulching."
+                        if is_drought else
+                        "No irrigation adjustment indicated from the recent soil moisture series."
+                    ),
+                }
+                _WEATHER_CACHE[cache_key] = {"timestamp": now, "data": result}
+                return result
     except Exception as e:
-        logger.warning(f"Erreur interrogation humidité du sol SPoRT-LIS ({e})")
+        logger.warning("Soil moisture upstream request failed (%s)", e)
 
     return {
-        "source": "NASA SPoRT-LIS (Modèle de référence)",
-        "volumetric_soil_moisture_m3_m3": 0.22,
-        "sport_lis_percentile": 42.0,
-        "is_drought_alert": False,
-        "drought_severity": "Normal",
-        "status": "Données en cours de synchronisation"
+        "data_status": "UNAVAILABLE",
+        "source": "Open-Meteo soil physics layers (upstream unreachable)",
+        "volumetric_soil_moisture_m3_m3": None,
+        "sport_lis_percentile": None,
+        "is_drought_alert": None,
+        "drought_severity": "UNAVAILABLE",
+        "status": "Soil moisture data temporarily unavailable; no value was synthesized.",
+        "recommendation": None,
+        "limitations": [
+            "Percentile mapping is an operational heuristic, not a calibrated SPoRT-LIS retrieval.",
+            "No static placeholder moisture value is returned when the upstream series is missing.",
+        ],
     }
 
 
@@ -233,15 +246,16 @@ def get_near_realtime_cyclone_threats(lat: float, lon: float, max_radius_km: flo
             dist = haversine_km(lat, lon, tc_lat, tc_lon)
             if dist <= max_radius_km:
                 active_threats.append({
-                    "name": props.get("name", "Cyclone Tropical"),
+                    "name": props.get("name", "Tropical cyclone"),
                     "event_id": props.get("eventid"),
                     "alert_level": props.get("alertlevel", "Orange"),
                     "distance_km": round(dist, 1),
                     "latitude": tc_lat,
                     "longitude": tc_lon,
                     "wind_kmh": props.get("windspeed", 120),
-                    "source": "NASA Disasters Portal & GDACS Near-Real-Time",
-                    "severity": f"Alerte cyclonique à {round(dist, 0)} km de votre parcelle"
+                    "source": "GDACS near-real-time TC feed",
+                    "data_status": "REAL",
+                    "severity": f"Cyclone alert approximately {round(dist, 0)} km from this parcel"
                 })
 
     active_threats.sort(key=lambda x: x["distance_km"])
@@ -287,24 +301,33 @@ def get_nasa_power_latest_data(lat: float, lon: float, days: int = 14) -> Dict[s
             valid_prec = [v for v in prec_dict.values() if v >= 0]
             valid_rh = [v for v in rh_dict.values() if v >= 0]
 
+            if not (valid_t2m or valid_prec or valid_rh):
+                raise ValueError("NASA POWER response contained no valid daily series.")
+
             result = {
-                "source": "NASA POWER Satellite Processing (Dernière disponibilité J-4)",
-                "period": f"{start_dt.strftime('%Y-%m-%d')} au {end_dt.strftime('%Y-%m-%d')}",
+                "data_status": "REAL",
+                "source": "NASA POWER Processing (latest available, J-4 publication margin)",
+                "period": f"{start_dt.strftime('%Y-%m-%d')} to {end_dt.strftime('%Y-%m-%d')}",
                 "mean_temperature_c": round(sum(valid_t2m) / len(valid_t2m), 1) if valid_t2m else None,
-                "cumulative_rain_mm": round(sum(valid_prec), 1) if valid_prec else 0.0,
+                "cumulative_rain_mm": round(sum(valid_prec), 1) if valid_prec else None,
                 "mean_relative_humidity_pct": round(sum(valid_rh) / len(valid_rh), 1) if valid_rh else None,
-                "status": "Données satellitaires certifiées"
+                "status": "Satellite-derived daily series retrieved",
             }
             _WEATHER_CACHE[cache_key] = {"timestamp": time.time(), "data": result}
             return result
     except Exception as e:
-        logger.warning(f"Erreur requête NASA POWER ({e})")
+        logger.warning("NASA POWER request failed (%s)", e)
 
     return {
-        "source": "NASA POWER (Dernière disponibilité)",
-        "period": f"{start_dt.strftime('%Y-%m-%d')} au {end_dt.strftime('%Y-%m-%d')}",
-        "mean_temperature_c": 10.5 if lat > 0 else 26.8,
-        "cumulative_rain_mm": 45.0,
-        "mean_relative_humidity_pct": 78.0,
-        "status": "Données historiques calibrées"
+        "data_status": "UNAVAILABLE",
+        "source": "NASA POWER (upstream unreachable)",
+        "period": f"{start_dt.strftime('%Y-%m-%d')} to {end_dt.strftime('%Y-%m-%d')}",
+        "mean_temperature_c": None,
+        "cumulative_rain_mm": None,
+        "mean_relative_humidity_pct": None,
+        "status": "NASA POWER daily series unavailable; no historical placeholder was synthesized.",
+        "limitations": [
+            "Climate values are model-derived satellite estimates, never certified measurements.",
+            "Static placeholder temperature/rainfall/humidity values were removed during Phase 0 consolidation.",
+        ],
     }

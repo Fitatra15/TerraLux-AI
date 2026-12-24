@@ -1,25 +1,40 @@
 # Migrations — TerraLux-AI (Mission 0.4)
 
-## Architecture actuelle
-- `alembic 1.20.1` installé dans `venv` et déclaré dans `requirements.txt`.
-- Configuration complète : [alembic.ini](file:///d:/Terralux-IA/alembic.ini) et [migrations/env.py](file:///d:/Terralux-IA/migrations/env.py) (compatibles SQLite en mode batch et PostgreSQL/PostGIS).
-- **Baseline active** : `migrations/versions/0001_initial_baseline.py` — couvre les 27 tables ORM et ajoute les index clés (`ix_parcels_user_id`, `ix_observations_parcel_id`, `ix_soil_profiles_parcel_id`, `ix_chat_messages_session_id`). **Garde `parcels.user_id` nullable** pour préserver les 275 parcelles historiques intactes.
-- **Migration différée** : `migrations/pending/0002_parcel_user_id_not_null.py` — volontairement placée hors de `versions/` afin qu'un `alembic upgrade head` n'impose **pas** `NOT NULL` tant que les 275 parcelles historiques et les 7 lignes orphelines FK n'ont pas été traitées/archivées après validation explicite.
+## Current architecture
 
-## Commandes courantes (toujours tester sur copie temporaire d'abord)
+- `alembic` declared in `requirements.txt`; `alembic.ini` and `migrations/env.py` support both SQLite batch mode and PostgreSQL/PostGIS.
+- **Active chain** (`migrations/versions/`), single head `0005_eo_observations`:
+  1. `0001_initial_baseline.py` — 28-table ORM baseline; key indexes (`ix_parcels_user_id`, `ix_observations_parcel_id`, `ix_soil_profiles_parcel_id`, `ix_chat_messages_session_id`); keeps `parcels.user_id` nullable to preserve historical rows.
+  2. `0002_parcel_photo_metadata.py` — photo provenance metadata columns.
+  3. `0004_parcel_geometry_geojson.py` — RFC 7946 GeoJSON geometry and `geometry_hash` (Mission 1.1-A).
+  4. `0005_eo_observations.py` — scalar Earth Observation observations table (Mission 1.1-B/C).
+- **Deferred migration** (`migrations/pending/`): `0003_parcel_user_id_not_null.py`. It stays out of `versions/` so `alembic upgrade head` does **not** impose `NOT NULL` before legacy parcels without `user_id` are archived/quarantined with explicit validation.
+- Chain consistency: `0003.down_revision = 0005_eo_observations`. When the file is promoted to `versions/`, the chain becomes
+  `0001 -> 0002 -> 0004 -> 0005 -> 0003`, remaining a single head. Pointing `0003` at `0002` would create two parallel heads.
+
+## Common commands (always test on a temporary copy first)
+
 ```bash
-# Baseline sur une base vierge (PostgreSQL ou copie SQLite)
+# Baseline on a fresh database (PostgreSQL or SQLite copy)
 alembic -x db_url=sqlite:///./temp_copy.db upgrade head
 
-# Marquer une base existante déjà à l'état baseline sans recréer les tables
+# Stamp an existing baseline database without recreating tables
 alembic -x db_url=sqlite:///./temp_copy.db stamp 0001_initial_baseline
 
-# Retour arrière sur environnement de test uniquement
+# Rollback on a test environment only
 alembic -x db_url=sqlite:///./temp_copy.db downgrade base
 ```
 
-## Activation ultérieure de `0002_parcel_user_id_not_null`
-1. Sauvegarder la base (SHA-256 vérifié).
-2. Exécuter le script d'archivage / quarantaine `scripts/migrate_sqlite_to_postgres.py` (zéro suppression, zéro attribution arbitraire).
-3. Vérifier `SELECT COUNT(*) FROM parcels WHERE user_id IS NULL;` retourne `0`.
-4. Déplacer `migrations/pending/0002_parcel_user_id_not_null.py` vers `migrations/versions/` et exécuter `alembic upgrade head`.
+## Promotion procedure for `0003_parcel_user_id_not_null`
+
+1. Back up the database and verify the backup SHA-256 (see `scripts/backup_sqlite.sh`).
+2. Run `scripts/migrate_sqlite_to_postgres.py` with quarantine/archive mode; zero deletions, zero arbitrary reassignment.
+3. Verify `SELECT COUNT(*) FROM parcels WHERE user_id IS NULL;` returns `0`.
+4. Move `migrations/pending/0003_parcel_user_id_not_null.py` into `migrations/versions/` and run `alembic upgrade head`.
+5. Re-run the migration test suite before any production deploy.
+
+## Non-destructive constraints
+
+- The migration refuses to apply when `parcels.user_id IS NULL` rows remain.
+- No destructive `ALTER`; `downgrade()` restores nullability and removes the index only when present.
+- Production persistence (PostgreSQL/PostGIS) and durable raster storage (S3/MinIO) are prerequisites for running this chain against real data; see `docs/TERRALUX_RISK_REGISTER.md` R-01/R-02.

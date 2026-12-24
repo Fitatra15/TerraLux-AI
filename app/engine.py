@@ -373,9 +373,9 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
     scored_crops.sort(key=lambda x: x.score, reverse=True)
     top3 = scored_crops[:3]
 
-    # Enregistrer les recommandations dans la table recommendations (engine_version='rules-v1')
+    # Persist recommendations with the canonical engine version (rules-v2).
     try:
-        # Supprimer anciennes recommandations pour cette parcelle
+        # Remove previous recommendations for this parcel
         db.query(Recommendation).filter(Recommendation.parcel_id == parcel.id).delete()
         for rec in top3:
             db.add(Recommendation(
@@ -383,7 +383,7 @@ def get_recommendation(parcel_id: str, db: Session) -> List[CropRecommendationIt
                 plant_id=rec.plant_id,
                 score=rec.score,
                 reasons=rec.reasons.model_dump(),
-                engine_version="rules-v1"
+                engine_version="rules-v2"
             ))
         db.commit()
     except Exception:

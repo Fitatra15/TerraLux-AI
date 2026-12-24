@@ -9,7 +9,7 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     region: frankfurt
-    # healthCheckPath: /api/health
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: 10000
@@ -18,7 +18,7 @@ services:
       - key: PROJECT_NAME
         value: "TerraLux AI"
       - key: VERSION
-        value: "2.0.0-phase4"
+        value: "2.0.0"
       - key: JWT_SECRET
         generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
@@ -40,4 +40,18 @@ services:
       - key: OPENAI_API_KEY
         sync: false
       - key: TAVILY_API_KEY
+        sync: false
+      # Mission 1.1-C Sentinel-2 L2A acquisition (free CDSE public account; values never committed)
+      - key: CDSE_CLIENT_ID
+        sync: false
+      - key: CDSE_CLIENT_SECRET
+        sync: false
+      # Mission 0.4 durable object storage (only when STORAGE_BACKEND=s3)
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
         sync: false
