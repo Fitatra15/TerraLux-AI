@@ -40,11 +40,19 @@
 | 0.6.3 | Provenance on `/weather/current`, `/weather/reference`, `/diseases`, `/reforestation/plan`, `/passport/{id}`, `/rupture/simulate` | Done | Done | Done | Bundle live | Done | `PASS` | Verified by `tests/test_provenance_api.py`; live Render serves `index-Cz4BfZwW.js`. |
 | 0.6.4 | Provenance on `/soil`, `/recommendation`, `/economics`, `/restoration/plan` | Done | Done | Done | Pending push | Done | `PASS` | Implemented & tested in this consolidation; honest fallback labels added to `soil_intelligence.py` and `dynamic_engine.py`. |
 | 0.6.5 | Accessible English-only `ProvenanceBadge.jsx` integrated into UI | Done | Contract test | Vite build | Bundle live | Done | `PASS` | Integrated in `ParcelDetail.jsx`, `ReforestationPlanScreen.jsx`, `ResiliencePassportScreen.jsx`, `PastEventsScreen.jsx`. |
-| 0.6.6 | Automated DOM/RTL rendering tests for frontend components | None | None | None | N/A | N/A | `PARTIAL` | `frontend/package.json` has no Vitest/RTL runner yet; contract tested via backend + Vite build. |
-| 0.6.7 | Automated dependency vulnerability scan (`pip-audit`/`bandit`) | Done (advisory) | N/A | CI on push/PR | N/A | N/A | `PARTIAL` | `.github/workflows/ci.yml` runs the backend suite plus a non-blocking `pip-audit -r requirements.txt` advisory; Bandit SAST gating, a blocking vulnerability policy, and remediation of reported advisories remain open. |
+| 0.6.6 | Automated DOM/RTL rendering tests for frontend components | Done | Done | CI green | N/A | N/A | `PARTIAL` | Vitest 2 + React Testing Library/jsdom are configured; 2 test files and 4 tests cover `ProvenanceBadge` and English-only locale resources. Broad component/E2E coverage remains future work. |
+| 0.6.7 | Automated dependency vulnerability scan (`pip-audit`/`bandit`) | Done | N/A | CI blocking | N/A | N/A | `PARTIAL` | `.github/workflows/ci.yml` fails on blocking advisories and runs Bandit at medium+; run `51532421250` succeeded. Documented runtime exceptions remain: Pillow/dnspython on Python 3.10, python-jose with no upstream fix, and unused ecdsa signing material. |
 
 ## Critical Blockers Before Unconditional Production / Full Phase 1
 
 1. **Managed PostgreSQL + S3-compatible storage** (Mission 0.4): blocks production-grade persistence for all Phase 1 time-series, polygons, and satellite rasters.
 2. **Legacy 275-parcel governance** (Mission 0.4): blocks enforcing `parcels.user_id NOT NULL` (`0003`).
 3. **Licensed rice/field dataset + GPU training** (Mission 0.5): blocks real automated disease diagnosis (does **not** block Phase 1.1, 1.3, 1.4, or 1.5).
+
+## Final 2026-12-24 Stabilization Evidence
+
+- Backend: `193 passed, 2 skipped, 3 warnings`; frontend Vitest: `2 files, 4 tests passed`; production Vite build succeeded.
+- Security gates: Bandit over `app` and `scripts` exits 0; dependency policy exits 0 with only documented Python 3.10 runtime / no-upstream-fix exceptions.
+- GitHub Actions run `51532421250` succeeded for backend pytest, dependency policy, Bandit, frontend Vitest, and frontend production build.
+- Render public checks: `/api/health` returns 200 with the deployed Git revision; `/` returns 200; anonymous `/api/eo/status` returns 401; `/openapi.json` returns 200 in English.
+- External blockers remain unchanged: managed PostgreSQL/PostGIS, S3-compatible storage and backup drills, licensed training data plus GPU resources for ONNX training, CDSE authenticated pixel acquisition, and LLM/search/market provider credentials provisioned in the Render dashboard.
