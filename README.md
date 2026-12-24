@@ -101,8 +101,8 @@ pip install -r requirements.txt
 # Demo seed (plants, regions, knowledge base; demo parcels disabled in production)
 python db_seed.py
 
-# Offline backend test suite (181 collected cases; 179 passed, 2 skipped on a fresh machine
-# because the legacy terralux.db migration-verification fixture is absent)
+# Offline backend test suite (Mission 2 validation: 254 collected cases pass with 2 skipped in this
+# sandbox; the legacy `terralux.db` migration-verification fixture may skip on a clean machine)
 pytest -q
 
 uvicorn app.main:app --reload --port 8000
@@ -116,6 +116,7 @@ uvicorn app.main:app --reload --port 8000
 | `CDSE_CLIENT_ID` / `CDSE_CLIENT_SECRET` | Mission 1.1-C Sentinel-2 L2A acquisition; public STAC discovery works without them, band acquisition returns `UNAVAILABLE`/503. |
 | `DATABASE_URL` | `sqlite:///./terralux.db` demo; managed PostgreSQL/PostGIS for durable operation. |
 | `STORAGE_BACKEND` | `local` (default) or `s3`; S3 requires `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `boto3`. |
+| `ENVIRONMENT` | `development` (default) or `production`; production enforces a strong JWT secret, rejects placeholder CORS with credentials, and enables the HSTS response header. |
 | `UPLOAD_DIR` | Leaf/soil photo directory; hard limit 10 MB per file with Pillow validation and EXIF stripping. |
 
 No secret may be committed; production keys are Render secrets (`sync: false` in `render.yaml`).
@@ -125,6 +126,8 @@ No secret may be committed; production keys are Render secrets (`sync: false` in
 ## 📑 Key API Endpoints (interactive docs: `/docs` when enabled)
 
 ### Core
+- `GET /api/health` — public service liveness probe.
+- `GET /api/system/deployment-readiness` — authenticated non-secret report: DB connectivity/dialect, local storage probe, Alembic head/chain, frontend build artifact, and external gates labelled `REAL`, `ESTIMATED`, `CONFIGURED` or `UNAVAILABLE`.
 - `GET/POST /parcels`, `GET/PUT /parcels/{id}/geometry` — parcels and RFC 7946 GeoJSON geometry (1.1-A).
 - `GET /parcels/{id}/recommendation` — Top-3 crops with explanations (`engine_version=rules-v2`).
 - `GET /parcels/{id}/soil` — multi-depth soil profile.

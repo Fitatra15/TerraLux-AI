@@ -57,15 +57,15 @@
 - **Risks & Limits:** HEIC format unsupported; antivirus scanning recommended before large-scale public onboarding.
 
 ### 0.4 Infrastructure, Persistence & Reconciliation
-- **Status:** `IN PROGRESS` *(code reconciled, delivered to `origin/main`, SQLite copy migrations verified; live PostgreSQL & durable object storage pending)*
-- **Goal:** Establish reliable persistence, versioned Alembic migrations, `StorageBackend` abstraction, and reconciled Git baseline.
-- **Sub-missions:** SHA-256 backups, Alembic baseline `0001 → 0002`, `0003` held in `pending/`, `LocalStorageBackend` + S3 interface, `scripts/migrate_sqlite_to_postgres.py`, Git worktree reconciliation, English-only cleanup, Render baseline deployment (`8a91e9d`).
+- **Status:** `IN PROGRESS` *(local persistence, backup tooling, migration chain, readiness probe and security headers delivered; live PostgreSQL/PostGIS and durable S3/MinIO remain external blockers)*
+- **Goal:** Establish reliable persistence, versioned Alembic migrations, `StorageBackend` abstraction, production readiness evidence, and reconciled Git baseline.
+- **Sub-missions:** SHA-256 backups, Alembic baseline `0001 → 0002`, `0003` held in `pending/`, `LocalStorageBackend` + S3 interface, `scripts/migrate_sqlite_to_postgres.py`, Git worktree reconciliation, English-only cleanup, Render baseline deployment (`8a91e9d`); Mission 2 additions — `app/deployment.py` aggregation, authenticated `GET /api/system/deployment-readiness`, baseline security-headers middleware (HSTS enabled only in production), owner-isolated end-to-end workflow test, and strict `crop_swap` target validation.
 - **Dependencies:** 0.2, 0.2.2, 0.3.
-- **Technologies:** SQLAlchemy, Alembic, Docker, Render, PostgreSQL (target), S3/MinIO (target).
+- **Technologies:** SQLAlchemy, Alembic, Docker, FastAPI middleware, Render, PostgreSQL (target), PostGIS (target), S3/MinIO (target).
 - **Required Data:** Legacy `terralux.db` (275 ownerless parcels, 7 broken FK orphans preserved).
-- **Acceptance Criteria:** Migration `0001 → 0002` preserves all 27 tables and 275 parcels; live Render health/auth verified; PostgreSQL target + durable S3 verified before production onboarding.
-- **Tests:** `tests/test_mission_04_persistence.py` (passing; 2 live-DB tests verified separately on temp copy), live smoke tests on Render.
-- **Risks & Limits:** Render free tier currently uses ephemeral SQLite and local disk; live PostgreSQL server connection has not yet been tested; `0003` (`user_id NOT NULL`) stays pending until legacy parcel governance is approved.
+- **Acceptance Criteria:** Migration `0001 → 0007` succeeds on a clean temporary database; SQLite copy backups verify with SHA-256; readiness probe reports DB/storage/migration/build/external gates without secrets; live PostgreSQL target + durable S3 verified before production onboarding.
+- **Tests:** `tests/test_mission_04_persistence.py`, `tests/test_backup_sqlite.py`, `tests/test_deployment_readiness.py`, `tests/test_mission2_workflow.py`; live PostgreSQL and S3 smoke tests remain blocked on provisioned credentials/buckets.
+- **Risks & Limits:** Render free tier currently uses ephemeral SQLite and local disk; live PostgreSQL/PostGIS connectivity has not yet been tested; S3 bucket connectivity requires configuration; `0003` (`user_id NOT NULL`) stays pending until legacy parcel governance is approved.
 
 ### 0.5 Computer Vision Plant Disease Diagnosis
 - **Status:** `IN PROGRESS` *(honest CV quality pipeline, pluggable ONNX backend, dataset auditor, training/export pipeline, and UI deployed at `99d7672`/`28b702c`; trained validated model artifact pending)*
@@ -119,7 +119,7 @@
 
 ## Phase 1 — Agricultural, Scientific & Environmental Intelligence (Strategic Objectives)
 
-**Mission 1 execution state (modules 1.1–1.9):** backend and frontend implementations, tests and migrations committed; full backend suite green (`248 passed, 2 skipped`), Vitest `4 passed`, production Vite build green, Bandit medium+ clean. External resources remain gated and explicitly labelled: CDSE credentials for live Sentinel-2 pixels, managed PostgreSQL/PostGIS + S3, ONNX/GPU vision weights, live market/FX keys, Tavily/web-search key, and a held-out field-pilot split. No simulated value is published as `REAL`.
+**Mission 1 execution state (modules 1.1–1.9):** backend and frontend implementations, tests and migrations committed; full backend suite green (`254 passed, 2 skipped`), Vitest `9 passed`, production Vite build green, Bandit medium+ clean, dependency policy with zero blocking advisories, and the Alembic chain upgraded to `0007_twin_scenarios` on a clean temporary database. External resources remain gated and explicitly labelled: CDSE credentials for live Sentinel-2 pixels, managed PostgreSQL/PostGIS + S3, ONNX/GPU vision weights, live market/FX keys, Tavily/web-search key, and a held-out field-pilot split. No simulated value is published as `REAL`.
 
 > These modules define the target modular architecture. Do **not** begin all of them simultaneously; each starts only after Phase 0 prerequisites and explicit scoping.
 
@@ -134,6 +134,41 @@
 | **1.7 Digital Twin** | `COMPLETED (CODE + TESTS)` — deterministic 12-month water/growth/economics simulator, assumption manifest with per-item status, uncertainty bands, persisted scenarios (`0007_twin_scenarios`), side-by-side comparison API and `DigitalTwinPanel.jsx`. Every projection is labelled `SIMULATED`. | Living parcel twin linking polygon, history, soil, climate, satellite timeseries, decisions, outcomes, and scenario comparison | 1.1–1.4, 0.6 | Time-series store, transparent scenario assumptions |
 | **1.8 Environmental Intelligence** | `COMPLETED (CODE + TESTS)` — REAL persisted NDVI baseline and decline alerts separated from ESTIMATED NDVI-threshold cover class and biomass proxy; invasive checklist with external registry (`GBIF`/`CITES`/`WDPA`) UNAVAILABLE; explicit no-carbon-claims disclaimer. | Multi-use reforestation tracking, ecological suitability, water/erosion/biodiversity indicators, auditable biomass estimates | 0.6, 1.1, 1.3 | Remote sensing land cover, verified species catalogs |
 | **1.9 Research & Development** | `COMPLETED (GOVERNANCE CODE + TESTS)` — JSON experiment registry, SHA-256 dataset manifest with PII gate, rules-v3 Top-1/Top-3/MRR backtest with confusion matrix, English leaf-vision model card and guarded training template. Validated ONNX weights, GPU training and held-out field split remain external blockers. | Internal benchmarking, field pilot evaluation (`OBSERVE → EVALUATE → LEARN`), reproducible ML/agronomic experimentation | 0.5, 0.6, 1.1–1.8 | Real field ground-truth, confusion matrices, ablation reports |
+
+---
+
+## Mission 2 — Integration Validation, Hardening & Deployment Readiness
+
+**Scope audited against the roadmap:** verify end-to-end ownership, integration wiring, persistence, security, frontend behavior, builds and migration readiness after Mission 1; complete only locally feasible defects; keep externally unavailable resources honestly labelled.
+
+### Implemented and tested locally
+
+- `GET /api/system/deployment-readiness` (`app/deployment.py`) reports database connectivity/dialect, local storage write-read-delete probe, Alembic head/chain status, frontend build-artifact presence, and each external gate as `CONFIGURED`, `REAL`, `ESTIMATED`, or `UNAVAILABLE`; it returns no secret values and requires authentication.
+- Baseline HTTP security headers on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and restricted `Permissions-Policy`; `Strict-Transport-Security` is emitted only when `ENVIRONMENT=production`.
+- `tests/test_mission2_workflow.py` drives one authenticated two-user workflow: parcel creation, rules-v3 recommendations, rotation plan, baseline/drought digital-twin creation and comparison, multi-agent orchestration, environmental dossier, grounded offline RAG answer, R&D dataset manifest, and cross-user 403 isolation.
+- `crop_swap` now fails closed with HTTP 400 when `target_plant_id` is absent or unknown; automatic top-crop fallback is removed from that explicit scenario type.
+- Frontend provenance coverage expanded in `ProvenanceBadge.test.jsx` for `ESTIMATED`, `SIMULATED`, `UNAVAILABLE`, unrecognized status fallback, and explicit limitations.
+- Migration chain `0001 → 0007` upgraded successfully on a clean temporary SQLite database; existing tests for SQLite backup/restore and downloads remain green.
+
+### Verified status by category
+
+| Category | Local implementation | Automated test evidence | External/deployment status |
+|---|---|---|---|
+| Backend workflow and owner isolation | Implemented | `254 passed, 2 skipped` | Not deployed to a live host from this sandbox |
+| Persistence and migrations | SQLite/local disk + backup scripts + Alembic chain | Persistence and migration tests; clean `0007` upgrade | Managed PostgreSQL/PostGIS and S3/MinIO not provisioned |
+| Security hardening | Auth, rate limiting, upload validation, readiness auth, security headers | Bandit medium+ clean; dependency policy zero blockers; header tests | Production host TLS/env-secret rotation still required |
+| Frontend | Panels, badges, English-only provenance labels | Vitest `9 passed`; production Vite build green | Live static serving depends on production build/deploy |
+| Scientific data | Rules, climate cache, offline RAG, simulated twin, ESTIMATED biomass | Unit/workflow tests assert status labels | No live Sentinel pixels, ONNX weights, market feed, biodiversity registry, or field ground truth yet |
+
+### Remaining external blockers
+
+1. CDSE OAuth2 credentials for live Sentinel-2 acquisition and Sentinel-1 processing.
+2. Managed PostgreSQL/PostGIS instance, S3/MinIO bucket, production backups and restore drill.
+3. Licensed field dataset, GPU training run, held-out metrics and validated ONNX artifact (`<25 MB`).
+4. Live commodity/FX provider keys, Tavily web-search key, GBIF/CITES/WDPA access.
+5. Production URL verification: `/health`, authenticated readiness response, SPA `dist` serving, env secrets and JWT/POSTGRES/S3 configuration.
+
+**Deployment statement:** the application is implementation-complete and locally validated for the Mission 1/Mission 2 scope; it is **not** claimed as externally deployed or scientifically validated against field observations until the live-host and data-source checks above produce evidence.
 
 ---
 
