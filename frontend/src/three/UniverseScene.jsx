@@ -73,8 +73,10 @@ export default function UniverseScene({ showControls = true, className = '' }) {
   const [journey, setJourney] = useState('idle');
   const [failed, setFailed] = useState(false);
   const [prefs, setPrefs] = useState(getMotionPrefs());
+  const prefsRef = useRef(prefs);
 
   useEffect(() => subscribeMotionPrefs(setPrefs), []);
+  useEffect(() => { prefsRef.current = prefs; }, [prefs]);
 
   useEffect(() => {
     let cleaned = false;
@@ -165,7 +167,7 @@ export default function UniverseScene({ showControls = true, className = '' }) {
 
         const animate = () => {
           rafId = requestAnimationFrame(animate);
-          const active = motionActive(prefs);
+          const active = motionActive(prefsRef.current);
           if (active) {
             earth.rotation.y += 0.0006;
             clouds.rotation.y += 0.00085;
@@ -217,7 +219,7 @@ export default function UniverseScene({ showControls = true, className = '' }) {
   const toggleLightweight = () => setMotionPrefs({ lightweight: !prefs.lightweight });
 
   return (
-    <div className={`relative overflow-hidden ${className}`} data-testid="universe-scene">
+    <div className={`relative overflow-hidden w-full h-full min-h-[420px] ${className}`} data-testid="universe-scene">
       <div ref={mountRef} className="absolute inset-0" aria-label="Illustrative 3D Earth scene" />
       {failed && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#02070c]">

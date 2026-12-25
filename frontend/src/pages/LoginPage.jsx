@@ -38,8 +38,11 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-[80vh] flex items-center justify-center px-4 py-12">
-      {/* Axis 4 — Pre-login immersive 3D universe (illustrative, not observational data) */}
-      <UniverseScene className="absolute inset-0" showControls />
+      {/* Axis 4 — Pre-login immersive 3D universe (illustrative, not observational data).
+          Wrapper provides the absolute layer; the scene itself owns a non-zero box. */}
+      <div className="absolute inset-0">
+        <UniverseScene showControls />
+      </div>
       <div className="relative z-10 w-full max-w-md rounded-3xl glass-panel border border-white/15 p-8 space-y-6 bg-[#06120D]/80 backdrop-blur-md">
         <div className="flex flex-col items-center text-center space-y-2">
           <Logo variant="dark" size="md" />

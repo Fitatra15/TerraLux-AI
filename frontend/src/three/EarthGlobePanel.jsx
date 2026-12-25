@@ -26,8 +26,10 @@ export default function EarthGlobePanel({ className = '' }) {
   const [failed, setFailed] = useState(false);
   const [layers, setLayers] = useState({ climate: true, soil: true, eo: false, market: false });
   const [prefs, setPrefs] = useState(getMotionPrefs());
+  const prefsRef = useRef(prefs);
 
   useEffect(() => subscribeMotionPrefs(setPrefs), []);
+  useEffect(() => { prefsRef.current = prefs; }, [prefs]);
 
   useEffect(() => {
     let alive = true;
@@ -115,7 +117,7 @@ export default function EarthGlobePanel({ className = '' }) {
       let rafId;
       const animate = () => {
         rafId = requestAnimationFrame(animate);
-        controls.autoRotate = motionActive(prefs);
+        controls.autoRotate = motionActive(prefsRef.current);
         controls.update();
         renderer.render(scene, camera);
       };

@@ -42,8 +42,10 @@ export default function CropTwin3DPanel({ parcelId }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [prefs, setPrefs] = useState(getMotionPrefs());
+  const prefsRef = useRef(prefs);
 
   useEffect(() => subscribeMotionPrefs(setPrefs), []);
+  useEffect(() => { prefsRef.current = prefs; }, [prefs]);
 
   useEffect(() => {
     apiClient.get('/knowledge/crops')
@@ -138,7 +140,7 @@ export default function CropTwin3DPanel({ parcelId }) {
       let rafId;
       const animate = () => {
         rafId = requestAnimationFrame(animate);
-        if (motionActive(prefs) && plantGroup.children.length) {
+        if (motionActive(prefsRef.current) && plantGroup.children.length) {
           plantGroup.rotation.y += 0.003;
         }
         renderer.render(scene, camera);
