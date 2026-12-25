@@ -166,6 +166,20 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         clouds.position.y = -0.85;
         scene.add(clouds);
 
+        const atmosphere = new THREE.Mesh(
+          new THREE.SphereGeometry(2.24, 48, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0x3fa8d8,
+            transparent: true,
+            opacity: 0.18,
+            side: THREE.BackSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        atmosphere.position.y = -0.85;
+        scene.add(atmosphere);
+
         scene.add(new THREE.AmbientLight(0x9fc8e8, 0.75));
         const sun = new THREE.DirectionalLight(0xffffff, 1.55);
         sun.position.set(5, 3, 6);
