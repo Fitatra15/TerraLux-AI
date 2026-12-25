@@ -61,15 +61,16 @@ function makeEarthTexture(THREE) {
 }
 
 const CAM_VIEWS = {
-  idle: { pos: [0, 8, 38], look: [0, 0, 0] },
-  flying: { pos: [0, 3.2, 12], look: [0, 0.4, 0] },
-  arrived: { pos: [0, 1.7, 4.9], look: [0, 0, 0] },
+  idle: { pos: [0, 6, 16], look: [0, 0, 0] },
+  flying: { pos: [0, 3.4, 8.5], look: [0, 0, 0] },
+  arrived: { pos: [0, 1.8, 4.6], look: [0, 0, 0] },
 };
 
 export default function UniverseScene({ showControls = true, className = '' }) {
   const mountRef = useRef(null);
   const rendererRef = useRef(null);
   const journeyRef = useRef('idle');
+  const startedRef = useRef(false);
   const [journey, setJourney] = useState('idle');
   const [failed, setFailed] = useState(false);
   const [prefs, setPrefs] = useState(getMotionPrefs());
@@ -77,6 +78,21 @@ export default function UniverseScene({ showControls = true, className = '' }) {
 
   useEffect(() => subscribeMotionPrefs(setPrefs), []);
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
+
+  // Cinematic idle -> flying -> arrived camera journey starts once, shortly after mount.
+  useEffect(() => {
+    if (startedRef.current) return undefined;
+    startedRef.current = true;
+    const timer = window.setTimeout(() => {
+      journeyRef.current = 'flying';
+      setJourney('flying');
+      window.setTimeout(() => {
+        journeyRef.current = 'arrived';
+        setJourney('arrived');
+      }, 2600);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     let cleaned = false;
@@ -137,19 +153,19 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         // Earth
         const earthTexture = makeEarthTexture(THREE);
         earth = new THREE.Mesh(
-          new THREE.SphereGeometry(1.6, 48, 32),
+          new THREE.SphereGeometry(2.0, 48, 32),
           new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.9, metalness: 0.0 }),
         );
         scene.add(earth);
 
         clouds = new THREE.Mesh(
-          new THREE.SphereGeometry(1.64, 32, 24),
+          new THREE.SphereGeometry(2.05, 32, 24),
           new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false }),
         );
         scene.add(clouds);
 
-        scene.add(new THREE.AmbientLight(0x8fb8d8, 0.55));
-        const sun = new THREE.DirectionalLight(0xffffff, 1.35);
+        scene.add(new THREE.AmbientLight(0x9fc8e8, 0.75));
+        const sun = new THREE.DirectionalLight(0xffffff, 1.55);
         sun.position.set(5, 3, 6);
         scene.add(sun);
 
