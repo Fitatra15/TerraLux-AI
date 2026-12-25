@@ -61,9 +61,9 @@ function makeEarthTexture(THREE) {
 }
 
 const CAM_VIEWS = {
-  idle: { pos: [0, 6, 16], look: [0, 0, 0] },
-  flying: { pos: [0, 3.4, 8.5], look: [0, 0, 0] },
-  arrived: { pos: [0, 1.8, 4.6], look: [0, 0, 0] },
+  idle: { pos: [0, 6, 16], look: [0, -0.3, 0] },
+  flying: { pos: [0, 3.4, 8.5], look: [0, -0.2, 0] },
+  arrived: { pos: [0, 2.3, 4.8], look: [0, -0.1, 0] },
 };
 
 export default function UniverseScene({ showControls = true, className = '' }) {
@@ -156,12 +156,14 @@ export default function UniverseScene({ showControls = true, className = '' }) {
           new THREE.SphereGeometry(2.0, 48, 32),
           new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.9, metalness: 0.0 }),
         );
+        earth.position.y = -0.85;
         scene.add(earth);
 
         clouds = new THREE.Mesh(
           new THREE.SphereGeometry(2.05, 32, 24),
           new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false }),
         );
+        clouds.position.y = -0.85;
         scene.add(clouds);
 
         scene.add(new THREE.AmbientLight(0x9fc8e8, 0.75));
