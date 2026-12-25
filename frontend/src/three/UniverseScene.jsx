@@ -114,6 +114,8 @@ export default function UniverseScene({ showControls = true, className = '' }) {
 
           if (earthSystem.maps.status !== 'pending') {
             setTextureStatus(earthSystem.maps.status);
+            mount.dataset.textureStatus = earthSystem.maps.status;
+            if (earthSystem.maps.error) mount.dataset.textureError = earthSystem.maps.error;
             earthSystem.maps.status = 'reported';
           }
 
