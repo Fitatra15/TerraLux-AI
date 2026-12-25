@@ -112,11 +112,11 @@ export default function UniverseScene({ showControls = true, className = '' }) {
           rafId = requestAnimationFrame(animate);
           const active = motionActive(prefsRef.current);
 
-          if (earthSystem.maps.status !== 'pending') {
-            setTextureStatus(earthSystem.maps.status);
-            mount.dataset.textureStatus = earthSystem.maps.status;
+          const textureStatusValue = earthSystem.maps.status;
+          if (textureStatusValue !== 'pending') {
+            setTextureStatus(textureStatusValue);
+            mount.dataset.textureStatus = textureStatusValue;
             if (earthSystem.maps.error) mount.dataset.textureError = earthSystem.maps.error;
-            earthSystem.maps.status = 'reported';
           }
 
           if (active) {
