@@ -115,8 +115,6 @@ export default function UniverseScene({ showControls = true, className = '' }) {
           const textureStatusValue = earthSystem.maps.status;
           if (textureStatusValue !== 'pending') {
             setTextureStatus(textureStatusValue);
-            mount.dataset.textureStatus = textureStatusValue;
-            if (earthSystem.maps.error) mount.dataset.textureError = earthSystem.maps.error;
           }
 
           if (active) {
