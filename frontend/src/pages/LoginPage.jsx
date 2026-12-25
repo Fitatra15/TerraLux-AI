@@ -45,7 +45,7 @@ export default function LoginPage() {
 
       {/* Brand mark, top-left */}
       <div className="absolute top-5 left-5 z-20 flex items-center gap-3">
-        <Logo variant="dark" size="sm" />
+        <Logo variant="dark" size="sm" withText={false} />
         <div className="space-y-0.5">
           <p className="font-serif text-white font-bold leading-none">
             TerraLux <span className="text-emerald-400">AI</span>

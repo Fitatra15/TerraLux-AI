@@ -141,6 +141,7 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         renderer.__cleanup = () => {
           if (observer) observer.disconnect();
           cancelAnimationFrame(rafId);
+          earthSystem.cancelTexture();
           disposeEarthObject(earthSystem.group);
           disposeEarthObject(starfield.group);
           renderer.dispose();

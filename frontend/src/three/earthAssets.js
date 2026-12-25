@@ -149,13 +149,42 @@ export function makeAtmosphere(THREE, radius, color = 0x4fc3f0) {
   return new THREE.Mesh(geometry, material);
 }
 
+/** Promise-based texture loader: fetch -> ImageBitmap -> CanvasTexture.
+ *  Avoids ImageLoader/CORS quirks and falls back to an <img> texture when the
+ *  bitmap decoder is unavailable. Resolves only after a usable image exists. */
+async function loadImageTexture(THREE, url, srgb = true) {
+  try {
+    const response = await fetch(url, { mode: 'cors' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    const bitmap = await createImageBitmap(blob);
+    const texture = new THREE.CanvasTexture(bitmap);
+    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+  } catch (fetchError) {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(fetchError);
+      image.src = url;
+    });
+    const texture = new THREE.Texture(image);
+    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+}
+
 /**
  * Earth group with ocean/day map, procedural clouds and rim atmosphere.
- * `status.map` reports 'remote' (CDN texture) or 'procedural' (honest fallback).
+ * `status.map` reports 'remote' (public CDN texture) or 'procedural' (honest fallback).
  */
 export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {}) {
+  let cancelled = false;
   const group = new THREE.Group();
-  const maps = { status: 'pending' };
+  const maps = { status: lightweight ? 'procedural' : 'pending' };
 
   const material = new THREE.MeshStandardMaterial({
     map: makeProceduralEarthTexture(THREE),
@@ -183,37 +212,35 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
   group.add(atmosphere);
 
   if (!lightweight) {
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-    loader.load(
-      EARTH_TEXTURE_URLS.day,
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = 4;
+    loadImageTexture(THREE, EARTH_TEXTURE_URLS.day, true)
+      .then((texture) => {
+        if (cancelled) { texture.dispose(); return; }
         const old = material.map;
         material.map = texture;
         material.needsUpdate = true;
         if (old && old.dispose) old.dispose();
         maps.status = 'remote';
-      },
-      undefined,
-      () => { maps.status = 'procedural'; },
-    );
-    loader.load(
-      EARTH_TEXTURE_URLS.bump,
-      (texture) => {
+      })
+      .catch(() => { if (!cancelled) maps.status = 'procedural'; });
+
+    loadImageTexture(THREE, EARTH_TEXTURE_URLS.bump, false)
+      .then((texture) => {
+        if (cancelled) { texture.dispose(); return; }
         material.bumpMap = texture;
         material.bumpScale = 0.022;
         material.needsUpdate = true;
-      },
-      undefined,
-      () => undefined,
-    );
-  } else {
-    maps.status = 'procedural';
+      })
+      .catch(() => undefined);
   }
 
-  return { group, earth, clouds, atmosphere, maps };
+  return {
+    group,
+    earth,
+    clouds,
+    atmosphere,
+    maps,
+    cancelTexture: () => { cancelled = true; },
+  };
 }
 
 /** Multi-layer point starfield with slow parallax drift. */

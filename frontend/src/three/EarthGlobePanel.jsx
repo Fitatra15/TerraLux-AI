@@ -140,6 +140,7 @@ export default function EarthGlobePanel({ className = '' }) {
         cancelAnimationFrame(rafId);
         renderer.domElement.removeEventListener('click', onClick);
         controls.dispose();
+        earthSystem.cancelTexture();
         disposeEarthObject(earthSystem.group);
         disposeEarthObject(starfield.group);
         renderer.dispose();
