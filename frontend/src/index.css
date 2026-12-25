@@ -23,6 +23,126 @@
   }
 }
 
+/* ---- Cinematic typewriter headline (public pre-login composition) ---- */
+.tw-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.tw-eyebrow {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(110, 231, 183, 0.85);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tw-eyebrow::before {
+  content: "";
+  width: 26px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.9), transparent);
+}
+
+.tw-line {
+  min-height: 3.1em;
+  display: flex;
+  align-items: center;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.tw-line-inner {
+  display: inline-block;
+  animation: twRise 0.62s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+.tw-line.is-leaving {
+  opacity: 0.22;
+  transform: translateY(-10px);
+}
+
+.tw-segment {
+  white-space: pre-wrap;
+}
+
+.tw-plain {
+  color: rgba(241, 245, 249, 0.96);
+}
+
+.tw-highlight {
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.tw-highlight.is-pulsing {
+  animation: twPulse 1.7s ease-in-out infinite;
+}
+
+.tw-cursor {
+  display: inline-block;
+  width: 0.52ch;
+  height: 1.02em;
+  margin-left: 3px;
+  transform: translateY(0.14em);
+  background: #34d399;
+  border-radius: 2px;
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.55);
+  animation: twBlink 1.05s steps(1, end) infinite;
+}
+
+.tw-status {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: rgba(148, 163, 184, 0.55);
+}
+
+@keyframes twRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes twBlink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0; }
+}
+
+@keyframes twPulse {
+  0%, 100% { text-shadow: 0 0 8px rgba(52, 211, 153, 0.25); }
+  50% { text-shadow: 0 0 22px rgba(52, 211, 153, 0.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-line-inner,
+  .tw-cursor,
+  .tw-highlight.is-pulsing {
+    animation: none !important;
+  }
+  .tw-line.is-leaving {
+    transition: none;
+  }
+}
+
+/* Dashboard hero gentle entrance (static under reduced motion) */
+.hero-reveal {
+  animation: heroRise 0.7s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+@keyframes heroRise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-reveal {
+    animation: none !important;
+  }
+}
+
 /* Luxury Leaflet Dark Tiles */
 .leaflet-container {
   width: 100%;

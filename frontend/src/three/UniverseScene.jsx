@@ -95,6 +95,9 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         const fill = new THREE.DirectionalLight(0x3f7d9c, 0.55);
         fill.position.set(-8, -3, -6);
         scene.add(fill);
+        const back = new THREE.DirectionalLight(0x6fb6ff, 0.35);
+        back.position.set(-6, 2, -10);
+        scene.add(back);
 
         const target = new THREE.Vector3();
         const desired = new THREE.Vector3();
@@ -121,7 +124,16 @@ export default function UniverseScene({ showControls = true, className = '' }) {
             earthSystem.earth.rotation.y += 0.0016;
             earthSystem.clouds.rotation.y += 0.0022;
             starfield.group.rotation.y += 0.00012;
+            if (earthSystem.ring) earthSystem.ring.rotation.z += 0.00045;
+            if (starfield.dust) starfield.dust.rotation.y += 0.00035;
             if (journeyRef.current === 'arrived') azimuth += 0.0011;
+          }
+
+          // Subtle star twinkle on the primary layer; paused with all motion.
+          if (starfield.twinkle) {
+            starfield.twinkle.material.opacity = active && !prefsRef.current.lightweight
+              ? 0.74 + Math.sin(time * 0.0016) * 0.16
+              : 0.9;
           }
 
           const view = CAM_VIEWS[journeyRef.current] || CAM_VIEWS.idle;

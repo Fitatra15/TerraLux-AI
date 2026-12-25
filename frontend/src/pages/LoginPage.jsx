@@ -4,6 +4,20 @@ import { Lock, Mail, UserPlus, LogIn, AlertTriangle, Globe2 } from 'lucide-react
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import UniverseScene from '../three/UniverseScene';
+import TypewriterHeadline from '../components/TypewriterHeadline';
+
+/**
+ * Rotating scientific headlines: typed letter by letter, held with a pulsing
+ * highlighted phrase, erased progressively, then smoothly replaced. The block
+ * sits beside the planet on desktop and above the sign-in sheet on mobile; it
+ * never intercepts pointer events and never covers the Earth itself.
+ */
+const HERO_PHRASES = [
+  { text: 'We explore the unknown.', highlights: [{ word: 'unknown' }] },
+  { text: 'We observe our planet.', highlights: [{ word: 'planet' }] },
+  { text: "We understand Earth's systems.", highlights: [{ word: "Earth's systems" }] },
+  { text: 'We transform scientific data into decisions.', highlights: [{ word: 'decisions' }] },
+];
 
 export default function LoginPage() {
   const { login, register } = useAuth();
@@ -54,6 +68,16 @@ export default function LoginPage() {
             Global Agricultural Intelligence
           </p>
         </div>
+      </div>
+
+      {/* Cinematic rotating headline: right of the planet on desktop, above the sheet on mobile. */}
+      <div className="pointer-events-none absolute z-10 inset-x-4 top-[7.5rem] lg:inset-x-auto lg:left-auto lg:right-14 lg:top-1/2 lg:-translate-y-1/2 lg:w-[430px] xl:w-[500px]">
+        <TypewriterHeadline
+          phrases={HERO_PHRASES}
+          eyebrow="TerraLux Earth intelligence stream"
+          testId="hero-typewriter"
+          className="font-serif font-bold text-2xl leading-snug sm:text-3xl lg:text-[2.4rem] lg:leading-[1.25] xl:text-[2.7rem] text-glow-mint"
+        />
       </div>
 
       {/* Compact auth panel: left column on desktop, bottom sheet on mobile */}

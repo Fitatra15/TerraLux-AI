@@ -121,32 +121,70 @@ export function makeCloudsTexture(THREE) {
   return texture;
 }
 
-/** Fresnel rim atmosphere rendered on the back side of a slightly larger shell. */
+/** Dual-shell Fresnel atmosphere: sharp inner rim + wide outer halo. */
 export function makeAtmosphere(THREE, radius, color = 0x4fc3f0) {
-  const geometry = new THREE.SphereGeometry(radius, 64, 40);
-  const material = new THREE.ShaderMaterial({
-    uniforms: { glowColor: { value: new THREE.Color(color) } },
-    vertexShader: `
-      varying vec3 vNormal;
-      void main() {
-        vNormal = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 glowColor;
-      varying vec3 vNormal;
-      void main() {
-        float rim = pow(max(0.0, 0.62 - dot(vNormal, vec3(0.0, 0.0, 1.0))), 2.5);
-        gl_FragColor = vec4(glowColor, 1.0) * rim;
-      }
-    `,
-    side: THREE.BackSide,
+  const group = new THREE.Group();
+
+  const shell = (shellRadius, glowColor, power, intensity) => {
+    const geometry = new THREE.SphereGeometry(shellRadius, 64, 40);
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        glowColor: { value: new THREE.Color(glowColor) },
+        intensity: { value: intensity },
+      },
+      vertexShader: `
+        varying vec3 vNormal;
+        void main() {
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 glowColor;
+        uniform float intensity;
+        varying vec3 vNormal;
+        void main() {
+          float rim = pow(max(0.0, 0.62 - dot(vNormal, vec3(0.0, 0.0, 1.0))), ${power.toFixed(2)});
+          gl_FragColor = vec4(glowColor, 1.0) * rim * intensity;
+        }
+      `,
+      side: THREE.BackSide,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    return new THREE.Mesh(geometry, material);
+  };
+
+  group.add(shell(radius * 1.14, color, 2.6, 1.0));
+  group.add(shell(radius * 1.36, 0x2f7fc4, 1.55, 0.5));
+  return group;
+}
+
+/** Faint tilted orbit-trajectory ring for cinematic depth around the planet. */
+function createOrbitRing(THREE, radius) {
+  const count = 240;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2;
+    positions[i * 3] = Math.cos(angle) * radius;
+    positions[i * 3 + 1] = 0;
+    positions[i * 3 + 2] = Math.sin(angle) * radius;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    color: 0x7dd3fc,
+    size: 0.05,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.3,
     depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
-  return new THREE.Mesh(geometry, material);
+  const ring = new THREE.Points(geometry, material);
+  ring.rotation.x = Math.PI / 2.35;
+  ring.rotation.z = 0.18;
+  return ring;
 }
 
 /** Promise-based texture loader: fetch -> ImageBitmap -> CanvasTexture.
@@ -185,12 +223,13 @@ async function loadImageTexture(THREE, url, srgb = true) {
 export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {}) {
   let cancelled = false;
   const group = new THREE.Group();
+  group.rotation.z = 0.18; // gentle axial tilt for a cinematic globe silhouette
   const maps = { status: lightweight ? 'procedural' : 'pending' };
 
   const material = new THREE.MeshStandardMaterial({
     map: makeProceduralEarthTexture(THREE),
-    roughness: 0.84,
-    metalness: 0.03,
+    roughness: 0.88,
+    metalness: 0.06,
   });
   const earth = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 40), material);
   earth.rotation.y = Math.PI * 0.6;
@@ -201,7 +240,7 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
     new THREE.MeshStandardMaterial({
       map: makeCloudsTexture(THREE),
       transparent: true,
-      opacity: lightweight ? 0.16 : 0.3,
+      opacity: lightweight ? 0.16 : 0.32,
       depthWrite: false,
       roughness: 1,
       metalness: 0,
@@ -209,8 +248,11 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
   );
   group.add(clouds);
 
-  const atmosphere = makeAtmosphere(THREE, radius * 1.16, 0x4fc3f0);
+  const atmosphere = makeAtmosphere(THREE, radius, 0x4fc3f0);
   group.add(atmosphere);
+
+  const ring = createOrbitRing(THREE, radius * 1.55);
+  group.add(ring);
 
   if (!lightweight) {
     loadImageTexture(THREE, EARTH_TEXTURE_URLS.day, true)
@@ -237,6 +279,17 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
         material.needsUpdate = true;
       })
       .catch(() => undefined);
+
+    // Ocean specular sheen: water mask drives roughness while land stays matte.
+    loadImageTexture(THREE, EARTH_TEXTURE_URLS.water, false)
+      .then((texture) => {
+        if (cancelled) { texture.dispose(); return; }
+        material.roughnessMap = texture;
+        material.roughness = 0.92;
+        material.metalness = 0.08;
+        material.needsUpdate = true;
+      })
+      .catch(() => undefined);
   }
 
   return {
@@ -244,6 +297,7 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
     earth,
     clouds,
     atmosphere,
+    ring,
     maps,
     cancelTexture: () => { cancelled = true; },
   };
@@ -277,8 +331,10 @@ export function createStarfield(THREE, { lightweight = false } = {}) {
   build(lightweight ? 600 : 2400, 60, 180, 0.55, 0xd8ecff, 0.9);
   build(lightweight ? 180 : 700, 45, 140, 0.9, 0x9ee8c8, 0.55);
   build(lightweight ? 80 : 260, 90, 220, 1.25, 0xffd9a8, 0.4);
+  // Near-field dust drifting between the camera and the planet for parallax depth.
+  build(lightweight ? 140 : 520, 9, 30, 0.32, 0xbfe6ff, 0.32);
 
-  return { group, layers };
+  return { group, layers, twinkle: layers[0], dust: layers[3] };
 }
 
 /** Dispose geometries, materials and every texture slot used above. */

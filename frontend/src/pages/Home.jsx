@@ -79,7 +79,7 @@ export default function Home() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-forest to-forest-light rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+      <div className="hero-reveal bg-gradient-to-r from-forest to-forest-light rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
         <div className="absolute right-0 top-0 bottom-0 opacity-10 pointer-events-none flex items-center pr-10">
           <Globe className="w-96 h-96 text-sand" />
         </div>
