@@ -158,7 +158,8 @@ async function loadImageTexture(THREE, url, srgb = true) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const blob = await response.blob();
     const bitmap = await createImageBitmap(blob);
-    const texture = new THREE.CanvasTexture(bitmap);
+    const texture = new THREE.Texture(bitmap);
+    texture.needsUpdate = true;
     if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     return texture;
@@ -221,7 +222,12 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
         if (old && old.dispose) old.dispose();
         maps.status = 'remote';
       })
-      .catch(() => { if (!cancelled) maps.status = 'procedural'; });
+      .catch((error) => {
+        if (cancelled) return;
+        maps.status = 'procedural';
+        maps.error = error?.message || String(error);
+        console.warn('[TerraLux] Remote Earth texture unavailable; using procedural fallback.', error);
+      });
 
     loadImageTexture(THREE, EARTH_TEXTURE_URLS.bump, false)
       .then((texture) => {
