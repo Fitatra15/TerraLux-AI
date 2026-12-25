@@ -115,7 +115,7 @@
     "notif_drought": "Drought & Water Stress Alerts (NASA POWER)",
     "sovereignty_section": "Data Sovereignty & GDPR",
     "sovereignty_badge": "GDPR Art. 30 registry maintained",
-    "sovereignty_desc": "Inference runs on the configured backend; EU hosting and third-party transfer controls are deployment targets to verify before making compliance claims."
+    "sovereignty_desc": "Processing runs on the configured backend; privacy controls, access logs and transfer settings should be verified before making compliance claims."
   },
   "about": {
     "title": "About TerraLux AI",

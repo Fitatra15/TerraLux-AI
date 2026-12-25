@@ -208,8 +208,8 @@ export default function SettingsPage() {
               </div>
               <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                 <span className="text-[10px] font-mono text-slate-400 uppercase">Data Sovereignty Target</span>
-                <div className="text-xs font-mono text-cyan-300 font-bold">Configurable EU host (OVHcloud / Scaleway / Exoscale)</div>
-                <p className="text-[10px] text-slate-500">Actual host follows the deployment environment; verify before any compliance claim.</p>
+                <div className="text-xs font-mono text-cyan-300 font-bold">Deployment environment follows active host configuration</div>
+                <p className="text-[10px] text-slate-500">Hosting region, access logs and transfer controls must be verified before any compliance claim.</p>
               </div>
             </div>
           </div>
