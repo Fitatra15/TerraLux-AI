@@ -186,7 +186,7 @@ export default function Dashboard() {
       </div>
 
       {/* Axis 4 — Interactive 3D globe with owned parcel markers and layer filters */}
-      <div className="bg-[#06120D] rounded-3xl p-4 border border-white/10">
+      <div className="bg-[#05101a]/80 rounded-3xl p-4 border border-emerald-400/10">
         <EarthGlobePanel />
       </div>
 

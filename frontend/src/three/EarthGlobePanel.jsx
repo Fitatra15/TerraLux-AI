@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Globe, MousePointerClick, Layers3 } from 'lucide-react';
-import { loadThree, webGLAvailable, disposeScene } from './loadThree';
-import { makeEarthTexture, latLngToVector3 } from './earthTexture';
+import { loadThree, webGLAvailable } from './loadThree';
+import { createEarthSystem, createStarfield, disposeEarthObject } from './earthAssets';
+import { latLngToVector3 } from './earthTexture';
 import { getMotionPrefs, subscribeMotionPrefs, motionActive } from './motionPrefs';
 import { cachedGet, apiClient } from '../api/client';
 
@@ -58,6 +59,8 @@ export default function EarthGlobePanel({ className = '' }) {
     let cleaned = false;
     if (!webGLAvailable()) { setFailed(true); return undefined; }
     let renderer;
+    let earthSystem;
+    let starfield;
 
     loadThree().then(async (THREE) => {
       if (cleaned || !mountRef.current) return;
@@ -66,23 +69,24 @@ export default function EarthGlobePanel({ className = '' }) {
       if (cleaned) return;
       const { OrbitControls } = controlsModule;
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x04101c);
+      scene.background = new THREE.Color(0x031019);
       const camera = new THREE.PerspectiveCamera(45, mount.clientWidth / mount.clientHeight, 0.1, 200);
       camera.position.set(0, 2.4, 6.4);
 
       renderer = new THREE.WebGLRenderer({ antialias: !prefs.lightweight, powerPreference: 'low-power' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, prefs.lightweight ? 1 : 1.7));
       renderer.setSize(mount.clientWidth, mount.clientHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
       mount.appendChild(renderer.domElement);
       rendererRef.current = renderer;
 
-      const earth = new THREE.Mesh(
-        new THREE.SphereGeometry(2, 48, 32),
-        new THREE.MeshStandardMaterial({ map: makeEarthTexture(THREE), roughness: 0.9 }),
-      );
-      scene.add(earth);
-      scene.add(new THREE.AmbientLight(0x9fc6e8, 0.6));
-      const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+      earthSystem = createEarthSystem(THREE, { radius: 2, lightweight: prefs.lightweight });
+      scene.add(earthSystem.group);
+      starfield = createStarfield(THREE, { lightweight: true });
+      scene.add(starfield.group);
+
+      scene.add(new THREE.AmbientLight(0x9fc6e8, 0.45));
+      const sun = new THREE.DirectionalLight(0xfff2dc, 1.85);
       sun.position.set(4, 3, 5);
       scene.add(sun);
 
@@ -136,7 +140,9 @@ export default function EarthGlobePanel({ className = '' }) {
         cancelAnimationFrame(rafId);
         renderer.domElement.removeEventListener('click', onClick);
         controls.dispose();
-        disposeScene(renderer, scene);
+        disposeEarthObject(earthSystem.group);
+        disposeEarthObject(starfield.group);
+        renderer.dispose();
       };
     }).catch(() => setFailed(true));
 
@@ -183,7 +189,7 @@ export default function EarthGlobePanel({ className = '' }) {
   const toggleLayer = (key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
 
   return (
-    <section className={`rounded-3xl border border-white/10 bg-white/[0.03] p-5 space-y-4 ${className}`} data-testid="earth-globe-panel">
+    <section className={`rounded-3xl border border-emerald-400/15 bg-[#05101a]/80 p-5 space-y-4 ${className}`} data-testid="earth-globe-panel">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Globe className="w-4 h-4 text-emerald-300" />
@@ -204,7 +210,7 @@ export default function EarthGlobePanel({ className = '' }) {
         </div>
       </div>
 
-      <div ref={mountRef} className="relative h-[320px] sm:h-[380px] rounded-2xl overflow-hidden bg-[#04101c]" />
+      <div ref={mountRef} className="relative h-[360px] sm:h-[420px] rounded-2xl overflow-hidden bg-[#031019]" />
       {failed && (
         <div className="h-[320px] rounded-2xl bg-white/5 flex items-center justify-center text-xs font-mono text-slate-400">
           WebGL unavailable; parcel list and data panels remain active below.

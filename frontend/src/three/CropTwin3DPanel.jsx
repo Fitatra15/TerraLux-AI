@@ -247,7 +247,7 @@ export default function CropTwin3DPanel({ parcelId }) {
   const step = result ? result.timeline[Math.min(monthIndex, result.timeline.length - 1)] : null;
 
   return (
-    <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 space-y-4" data-testid="crop-twin-3d">
+    <section className="rounded-3xl border border-emerald-400/15 bg-[#05101a]/80 p-5 space-y-4" data-testid="crop-twin-3d">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Wheat className="w-4 h-4 text-emerald-300" />
@@ -318,7 +318,7 @@ export default function CropTwin3DPanel({ parcelId }) {
       </div>
 
       {/* 3D viewport */}
-      <div ref={mountRef} className="relative h-[300px] rounded-2xl overflow-hidden bg-[#06120d] border border-white/10" />
+      <div ref={mountRef} className="relative h-[300px] rounded-2xl overflow-hidden bg-[#031019] border border-emerald-400/10" />
       {failed && (
         <div className="h-[300px] rounded-2xl bg-white/5 flex items-center justify-center text-xs font-mono text-slate-400">
           WebGL unavailable; scenario metrics and assumptions remain available below.
