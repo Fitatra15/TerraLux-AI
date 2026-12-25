@@ -41,7 +41,8 @@ class SourceUnavailableError(Exception):
 
 
 def _cache_path(source_id: str, cache_key: str) -> Path:
-    digest = hashlib.sha1(cache_key.encode("utf-8")).hexdigest()[:20]
+    # Non-security cache filename digest; usedforsecurity=False satisfies Bandit B324.
+    digest = hashlib.sha1(cache_key.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
     return CACHE_ROOT / source_id / f"{digest}.json"
 
 
