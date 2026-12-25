@@ -61,9 +61,9 @@ function makeEarthTexture(THREE) {
 }
 
 const CAM_VIEWS = {
-  idle: { pos: [0, 6, 16], look: [0, -0.3, 0] },
-  flying: { pos: [0, 3.4, 8.5], look: [0, -0.2, 0] },
-  arrived: { pos: [0, 2.3, 4.8], look: [0, -0.1, 0] },
+  idle: { pos: [0, 6, 15], look: [0, -3.2, 0] },
+  flying: { pos: [0, 4.2, 10], look: [0, -3.6, 0] },
+  arrived: { pos: [0, 3.4, 9], look: [0, -3.8, 0] },
 };
 
 export default function UniverseScene({ showControls = true, className = '' }) {
@@ -153,31 +153,31 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         // Earth
         const earthTexture = makeEarthTexture(THREE);
         earth = new THREE.Mesh(
-          new THREE.SphereGeometry(2.0, 48, 32),
-          new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.9, metalness: 0.0 }),
+          new THREE.SphereGeometry(5.2, 64, 40),
+          new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.85, metalness: 0.0, emissive: 0x0d3550, emissiveIntensity: 0.55 }),
         );
-        earth.position.y = -0.85;
+        earth.position.y = -5.4;
         scene.add(earth);
 
         clouds = new THREE.Mesh(
-          new THREE.SphereGeometry(2.05, 32, 24),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false }),
+          new THREE.SphereGeometry(5.28, 40, 28),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.13, depthWrite: false }),
         );
-        clouds.position.y = -0.85;
+        clouds.position.y = -5.4;
         scene.add(clouds);
 
         const atmosphere = new THREE.Mesh(
-          new THREE.SphereGeometry(2.24, 48, 32),
+          new THREE.SphereGeometry(5.72, 64, 40),
           new THREE.MeshBasicMaterial({
-            color: 0x3fa8d8,
+            color: 0x4fb6e6,
             transparent: true,
-            opacity: 0.18,
+            opacity: 0.28,
             side: THREE.BackSide,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           }),
         );
-        atmosphere.position.y = -0.85;
+        atmosphere.position.y = -5.4;
         scene.add(atmosphere);
 
         scene.add(new THREE.AmbientLight(0x9fc8e8, 0.75));
