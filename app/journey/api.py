@@ -71,3 +71,11 @@ def journey_growth(db: Session = Depends(get_db)) -> Dict[str, Any]:
 def journey_market(db: Session = Depends(get_db)) -> Dict[str, Any]:
     parcel = journey_service.select_demo_parcel(db)
     return _safe(journey_service.get_market, db, parcel)
+
+
+@router.get("/film")
+def journey_film(db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """Single cinematic composition payload: one parcel identity, the ordered
+    automatic scene list, backend→3D bindings and an honest source inventory."""
+    from app.journey.film import build_film
+    return _safe(build_film, db)
