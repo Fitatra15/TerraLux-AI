@@ -30,6 +30,13 @@
   gap: 0.65rem;
 }
 
+.tw-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .tw-eyebrow {
   font-family: "JetBrains Mono", monospace;
   font-size: 10px;
@@ -39,6 +46,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  white-space: nowrap;
 }
 
 .tw-eyebrow::before {
@@ -50,8 +58,7 @@
 
 .tw-line {
   min-height: 3.1em;
-  display: flex;
-  align-items: center;
+  display: block;
   transition: opacity 0.28s ease, transform 0.28s ease;
 }
 
@@ -99,6 +106,8 @@
   font-size: 10px;
   letter-spacing: 0.14em;
   color: rgba(148, 163, 184, 0.55);
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 @keyframes twRise {

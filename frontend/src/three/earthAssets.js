@@ -240,7 +240,7 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
     new THREE.MeshStandardMaterial({
       map: makeCloudsTexture(THREE),
       transparent: true,
-      opacity: lightweight ? 0.16 : 0.32,
+      opacity: lightweight ? 0.16 : 0.42,
       depthWrite: false,
       roughness: 1,
       metalness: 0,

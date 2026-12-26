@@ -109,16 +109,18 @@ export default function TypewriterHeadline({
 
   return (
     <div className={`tw-block ${className}`} data-testid={testId} aria-label={tw.phrase.text}>
-      {eyebrow ? <p className="tw-eyebrow">{eyebrow}</p> : null}
+      <div className="tw-meta">
+        {eyebrow ? <p className="tw-eyebrow">{eyebrow}</p> : null}
+        <p className="tw-status" aria-hidden="true">
+          {enabled ? `Sequence ${tw.index + 1} / ${phrases.length}` : 'Static caption'}
+        </p>
+      </div>
       <div className={lineState}>
         <span key={tw.index} className="tw-line-inner">
           {renderSegments()}
           {tw.cursorVisible ? <span className="tw-cursor" aria-hidden="true" /> : null}
         </span>
       </div>
-      <p className="tw-status" aria-hidden="true">
-        {enabled ? `Sequence ${tw.index + 1} / ${phrases.length}` : 'Static caption'}
-      </p>
     </div>
   );
 }
