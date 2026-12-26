@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Waves, Sparkles, Satellite } from 'lucide-react';
+import { Play, Pause, Waves, Sparkles } from 'lucide-react';
 import { loadThree, webGLAvailable } from './loadThree';
 import { createEarthSystem, createStarfield, disposeEarthObject } from './earthAssets';
 import { getMotionPrefs, setMotionPrefs, subscribeMotionPrefs, motionActive } from './motionPrefs';
@@ -24,7 +24,6 @@ export default function UniverseScene({ showControls = true, className = '' }) {
   const startedRef = useRef(false);
   const [journey, setJourney] = useState('idle');
   const [failed, setFailed] = useState(false);
-  const [textureStatus, setTextureStatus] = useState('pending');
   const [prefs, setPrefs] = useState(getMotionPrefs());
   const prefsRef = useRef(prefs);
 
@@ -114,11 +113,6 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         const animate = (time = 0) => {
           rafId = requestAnimationFrame(animate);
           const active = motionActive(prefsRef.current);
-
-          const textureStatusValue = earthSystem.maps.status;
-          if (textureStatusValue !== 'pending') {
-            setTextureStatus(textureStatusValue);
-          }
 
           if (active) {
             earthSystem.earth.rotation.y += 0.0016;
@@ -229,16 +223,6 @@ export default function UniverseScene({ showControls = true, className = '' }) {
           </button>
         </div>
       )}
-
-      <div className="absolute bottom-3 left-3 z-10 max-w-xs px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-[10px] font-mono text-slate-300 space-y-1">
-        <p>Illustrative 3D environment only — not a scientific observation or satellite photograph.</p>
-        {textureStatus !== 'pending' && (
-          <p className={textureStatus === 'remote' ? 'text-emerald-300/90' : 'text-amber-300/90'}>
-            <Satellite className="w-3 h-3 inline mr-1" />
-            {textureStatus === 'remote' ? 'Illustrative Earth render · public imagery texture' : 'Procedural Earth fallback · offline texture'}
-          </p>
-        )}
-      </div>
     </div>
   );
 }

@@ -15,9 +15,11 @@ describe('UniverseScene layout contract', () => {
     expect(classes).not.toContain('absolute');
   });
 
-  it('renders the labelled WebGL-offline fallback when no GL context exists', () => {
+  it('renders the labelled WebGL-offline fallback and no removed texture badge', () => {
     render(<UniverseScene showControls />);
     expect(screen.getByText(/WebGL 3D preview unavailable in this browser/i)).toBeInTheDocument();
-    expect(screen.getByText(/illustrative 3D environment only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/not a scientific observation or satellite photograph/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/public imagery texture/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/offline texture/i)).not.toBeInTheDocument();
   });
 });
