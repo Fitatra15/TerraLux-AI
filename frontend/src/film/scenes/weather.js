@@ -1,15 +1,17 @@
-import { stdMat, groundPlane, cloudSprite, disposeGroup } from './common';
+import { groundPlane, createSkyDome, cloudSprite, glowSprite, disposeGroup } from './common';
 import {
   humidityToCloudOpacity, rainToParticleCount, windToSway,
   temperatureToLightWarmth, wettestForecastDay,
 } from '../mappings';
+import { createGrassTufts } from '../three/crops.js';
+import { createTree } from '../three/structures.js';
 
 /**
  * Beat 4 — Real weather and climate visualization.
- * Open-Meteo current/forecast values drive rain, wind and light when REAL;
- * NASA POWER 12-month reference (REAL) drives the climatology baseline. Missing
- * live readings leave particles at conservative reference levels — never an
- * invented storm.
+ * NASA POWER reference climatology (REAL) sets the moisture baseline; live
+ * Open-Meteo current/forecast drive rain density, wind drift and light warmth
+ * when REAL. When the live feed is UNAVAILABLE the scene keeps conservative
+ * reference values and never invents a storm.
  */
 export function buildWeather(THREE, ctx) {
   const group = new THREE.Group();
@@ -18,65 +20,85 @@ export function buildWeather(THREE, ctx) {
   const forecast = climate.forecast_days || [];
   const reference = climate.reference_12m || {};
 
-  const ground = groundPlane(THREE, 42, 0x4a6a3a, { segmentsX: 32, segmentsZ: 32 });
+  group.add(createSkyDome(THREE, { top: 0x2a3d4d, horizon: 0x6d7f86 }));
+
+  const ground = groundPlane(THREE, 46, 0x4a6a3a, { segmentsX: 40, segmentsZ: 40, dry: 0.25 });
   group.add(ground);
 
-  // Sun sphere + warmth tint from current temperature (neutral when missing).
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(1.35, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.95 }));
-  sun.position.set(-9, 10.5, 5);
-  group.add(sun);
+  // Sun glow tinted by current/reference warmth.
   const currentTemp = current.temperature_2m ?? current.temperature_c;
   const warmth = temperatureToLightWarmth(currentTemp ?? reference.mean_temperature_c);
-  const sunMat = sun.material;
-  sunMat.color.setHSL(warmth > 0 ? 0.11 : 0.58, 0.7, warmth > 0 ? 0.72 : 0.62);
+  const sunColor = warmth >= 0 ? 0xffe0a0 : 0xbcd6f0;
+  const sun = glowSprite(THREE, sunColor, 7.5, 0.75);
+  sun.position.set(-10, 10.5, 4);
+  group.add(sun);
 
-  // Cloud deck: humidity reference controls opacity.
+  // Layered cloud deck; humidity reference controls opacity and darkness.
   const cloudOpacity = humidityToCloudOpacity(reference.mean_relative_humidity_pct);
   const clouds = new THREE.Group();
-  for (let i = 0; i < 7; i += 1) {
-    const puff = cloudSprite(THREE, cloudOpacity * (0.7 + (i % 3) * 0.12));
-    puff.position.set(-20 + i * 6.4, 8.4 + Math.random() * 2.2, -12 + (i % 4) * 6);
+  for (let i = 0; i < 9; i += 1) {
+    const puff = cloudSprite(THREE, cloudOpacity * (0.6 + (i % 3) * 0.16), cloudOpacity > 0.55 ? 1 : 0);
+    puff.scale.set(13 + (i % 3) * 3, 5.2, 1);
+    puff.position.set(-24 + i * 6.2, 9.2 + (i % 4) * 1.3, -13 + (i % 4) * 6.5);
     clouds.add(puff);
   }
   group.add(clouds);
 
-  // Rain particles driven by the wettest forecast day; reference annual rain
-  // normalized to a monthly proxy when live forecast is UNAVAILABLE.
+  // Rain as slanted streak segments; density follows rainfall.
   const wettest = wettestForecastDay(forecast);
   const forecastRain = Number(wettest?.rain_mm) || 0;
   const referenceMonthlyRain = (Number(reference.total_rain_mm) || 638) / 12;
   const rainMm = forecastRain > 0 ? forecastRain : referenceMonthlyRain;
   const rainTarget = rainToParticleCount(rainMm);
-  const rainMax = 520;
-  const rainPos = new Float32Array(rainMax * 3);
+  const rainMax = 420;
+  const rainPos = new Float32Array(rainMax * 6);
   const rainVel = new Float32Array(rainMax);
+  const windKmh = Number(wettest?.wind_max_kmh) || 9;
+  const sway = windToSway(windKmh);
+  const slant = 0.14 + sway * 0.32;
   for (let i = 0; i < rainMax; i += 1) {
-    rainPos[i * 3] = (Math.random() - 0.5) * 34;
-    rainPos[i * 3 + 1] = Math.random() * 12;
-    rainPos[i * 3 + 2] = (Math.random() - 0.5) * 30;
-    rainVel[i] = 5 + Math.random() * 4;
+    const x = (Math.random() - 0.5) * 36;
+    const y = Math.random() * 13;
+    const z = (Math.random() - 0.5) * 32;
+    rainPos[i * 6] = x;
+    rainPos[i * 6 + 1] = y;
+    rainPos[i * 6 + 2] = z;
+    rainPos[i * 6 + 3] = x + slant * 0.5;
+    rainPos[i * 6 + 4] = y - 0.55;
+    rainPos[i * 6 + 5] = z;
+    rainVel[i] = 6.5 + Math.random() * 4.5;
   }
   const rainGeo = new THREE.BufferGeometry();
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x9fd0ff, size: 0.12, transparent: true, opacity: 0.7 }));
-  rainGeo.setDrawRange(0, rainTarget);
+  rainGeo.setDrawRange(0, rainTarget * 2);
+  const rain = new THREE.LineSegments(
+    rainGeo,
+    new THREE.LineBasicMaterial({ color: 0xa8d4ff, transparent: true, opacity: 0.55 }),
+  );
   group.add(rain);
 
-  // Wind arrows; speed from forecast wind max, otherwise a calm reference.
-  const windKmh = Number(wettest?.wind_max_kmh) || 9;
-  const sway = windToSway(windKmh);
-  const wind = new THREE.Group();
-  for (let i = 0; i < 8; i += 1) {
-    const arrow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.7, 8),
-      new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.5 }),
-    );
-    arrow.rotation.z = -Math.PI / 2;
-    arrow.position.set(-16 + i * 4.2, 1.6 + (i % 3) * 0.9, -8 + (i % 4) * 4.5);
-    arrow.userData.speed = (1.1 + (i % 3) * 0.35) * (0.6 + sway);
-    wind.add(arrow);
+  // Wind-driven grass and drifting leaves.
+  const tufts = createGrassTufts(THREE, { count: 360, area: { x: 40, z: 30 }, seed: 19 });
+  group.add(tufts.group);
+
+  const leafCount = 46;
+  const leafPos = new Float32Array(leafCount * 3);
+  for (let i = 0; i < leafCount; i += 1) {
+    leafPos[i * 3] = (Math.random() - 0.5) * 36;
+    leafPos[i * 3 + 1] = 0.4 + Math.random() * 3.4;
+    leafPos[i * 3 + 2] = (Math.random() - 0.5) * 30;
   }
-  group.add(wind);
+  const leafGeo = new THREE.BufferGeometry();
+  leafGeo.setAttribute('position', new THREE.BufferAttribute(leafPos, 3));
+  const leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0x9fc86a, size: 0.09, transparent: true, opacity: 0.7 }));
+  group.add(leaves);
+
+  // Tree line on the horizon.
+  for (let i = 0; i < 10; i += 1) {
+    const tree = createTree(THREE, 0.7 + (i % 3) * 0.18, i + 40);
+    tree.group.position.set(-24 + i * 5.2, 0, -16 + (i % 2) * 2.4);
+    group.add(tree.group);
+  }
 
   // Soil moisture tint from climatology rainfall.
   const dryColor = new THREE.Color(0x8a7444);
@@ -87,26 +109,42 @@ export function buildWeather(THREE, ctx) {
   let t = 0;
   return {
     group,
-    bg: 0x26394a,
-    fog: 0x26394a,
-    cam: { pos: [2.5, 9.5, 18], look: [0, 0.6, 0] },
+    bg: 0x2a3d4d,
+    fog: 0x2a3d4d,
+    cam: { pos: [2.5, 9.2, 17.5], look: [0, 0.8, 0] },
     update(dt) {
       t += dt;
-      const pos = rain.geometry.attributes.position;
+      const attr = rainGeo.attributes.position;
       const count = rainGeo.drawRange.count;
-      for (let i = 0; i < count; i += 1) {
-        let y = pos.getY(i) - rainVel[i] * dt;
-        if (y < 0.1) y = 12;
-        pos.setY(i, y);
+      for (let i = 0; i < count / 2; i += 1) {
+        let y = attr.getY(i * 2) - rainVel[i] * dt;
+        if (y < 0.15) {
+          y = 12.5 + Math.random() * 1.5;
+          const x = (Math.random() - 0.5) * 36;
+          const z = (Math.random() - 0.5) * 32;
+          attr.setXYZ(i * 2, x, y, z);
+          attr.setXYZ(i * 2 + 1, x + slant * 0.5, y - 0.55, z);
+          continue;
+        }
+        attr.setY(i * 2, y);
+        attr.setY(i * 2 + 1, y - 0.55);
+        attr.setX(i * 2, attr.getX(i * 2) + sway * dt * 0.8);
+        attr.setX(i * 2 + 1, attr.getX(i * 2 + 1) + sway * dt * 0.8);
       }
-      pos.needsUpdate = true;
-      wind.children.forEach((a) => {
-        a.position.x += a.userData.speed * dt;
-        if (a.position.x > 18) a.position.x = -18;
-      });
+      attr.needsUpdate = true;
+
+      const la = leafGeo.attributes.position;
+      for (let i = 0; i < leafCount; i += 1) {
+        la.setX(i, la.getX(i) + (0.5 + sway * 1.6) * dt);
+        la.setY(i, la.getY(i) + Math.sin(t * 3 + i) * dt * 0.22);
+        if (la.getX(i) > 19) la.setX(i, -19);
+      }
+      la.needsUpdate = true;
+
+      tufts.update(t, sway);
       clouds.children.forEach((c, i) => {
-        c.position.x += dt * (0.16 + i * 0.03 + sway * 0.2);
-        if (c.position.x > 22) c.position.x = -22;
+        c.position.x += dt * (0.14 + i * 0.025 + sway * 0.22);
+        if (c.position.x > 28) c.position.x = -28;
       });
     },
     dispose() { disposeGroup(THREE, group); },

@@ -1,119 +1,88 @@
-import { stdMat, labelSprite, disposeGroup } from './common';
+import { stdMat, labelSprite, createSkyDome, groundPlane, disposeGroup } from './common';
 import { classifyCrop, scoreToEmphasis } from '../mappings';
-
-/** Procedural botanical models for the three supported Luxembourg crops. */
-function stalk(THREE, height, stemMat, headFactory, spread) {
-  const g = new THREE.Group();
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, height, 6), stemMat);
-  stem.position.y = height / 2;
-  stem.rotation.z = (Math.random() - 0.5) * 0.16;
-  g.add(stem);
-  const head = headFactory();
-  head.position.y = height + 0.14;
-  head.rotation.z = (Math.random() - 0.5) * 0.3;
-  g.add(head);
-  g.position.x += (Math.random() - 0.5) * spread;
-  g.position.z += (Math.random() - 0.5) * spread;
-  return g;
-}
-
-function buildWheat(THREE, count = 16) {
-  const g = new THREE.Group();
-  const stemMat = stdMat(THREE, 0xb8a24a, { roughness: 0.9 });
-  const headMat = stdMat(THREE, 0xe3c862, { emissive: 0x6b5310, emissiveIntensity: 0.18 });
-  for (let i = 0; i < count; i += 1) {
-    g.add(stalk(THREE, 0.55 + Math.random() * 0.4, stemMat, () =>
-      new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.3, 3, 8), headMat), 1.7));
-  }
-  return g;
-}
-
-function buildRapeseed(THREE, count = 12) {
-  const g = new THREE.Group();
-  const stemMat = stdMat(THREE, 0x4f7d3a, { roughness: 0.9 });
-  const flowerMat = stdMat(THREE, 0xf2c938, { emissive: 0x6b5310, emissiveIntensity: 0.25 });
-  for (let i = 0; i < count; i += 1) {
-    g.add(stalk(THREE, 0.5 + Math.random() * 0.35, stemMat, () => {
-      const cluster = new THREE.Group();
-      for (let k = 0; k < 5; k += 1) {
-        const petal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), flowerMat);
-        petal.position.set((Math.random() - 0.5) * 0.18, Math.random() * 0.12, (Math.random() - 0.5) * 0.18);
-        cluster.add(petal);
-      }
-      return cluster;
-    }, 1.6));
-  }
-  return g;
-}
-
-function buildBarley(THREE, count = 16) {
-  const g = new THREE.Group();
-  const stemMat = stdMat(THREE, 0x9aa65a, { roughness: 0.9 });
-  const headMat = stdMat(THREE, 0xd8c884, { roughness: 0.85 });
-  for (let i = 0; i < count; i += 1) {
-    g.add(stalk(THREE, 0.6 + Math.random() * 0.4, stemMat, () => {
-      const head = new THREE.Group();
-      head.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.24, 3, 8), headMat));
-      for (let k = 0; k < 3; k += 1) {
-        const awn = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 4), headMat);
-        awn.position.set((k - 1) * 0.035, 0.26, 0);
-        awn.rotation.z = (k - 1) * 0.22;
-        head.add(awn);
-      }
-      return head;
-    }, 1.7));
-  }
-  return g;
-}
-
-const BUILDERS = { wheat: buildWheat, barley: buildBarley, rapeseed: buildRapeseed };
+import { createCropField, createGrassTufts } from '../three/crops.js';
+import { createTree } from '../three/structures.js';
+import { makeWoodCanvas } from '../three/textures.js';
 
 /**
- * Beat 6 — AI crop recommendations. Models follow the backend ranking; the top
- * engine recommendation drives the highlighted crop (never hardcoded).
+ * Beat 6 — AI crop recommendations.
+ * The backend ranking drives which botanical model appears in each slot; the
+ * top recommendation carries the emphasis ring and maturity scale. No crop
+ * identity is hardcoded on the frontend.
  */
 export function buildRecommendation(THREE, ctx) {
   const group = new THREE.Group();
   const recs = ctx.data?.recommendation?.top || [];
-  const slots = [-4.4, 0, 4.4];
+  group.add(createSkyDome(THREE, { top: 0x14281c, horizon: 0x55785a }));
+  group.add(groundPlane(THREE, 44, 0x39552c, { segmentsX: 32, segmentsZ: 32, terrain: ctx.shared.terrain }));
+
+  const slots = [-5.6, 0, 5.6];
   const fallbackKinds = ['barley', 'rapeseed', 'wheat'];
 
   slots.forEach((x, i) => {
-    const soil = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 2.9), stdMat(THREE, 0x5a4630, { roughness: 1 }));
-    soil.position.set(x, 0.09, 0);
-    group.add(soil);
+    const bed = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.22, 3.8),
+      stdMat(THREE, 0xffffff, { roughness: 1, map: makeWoodCanvas(THREE, [96, 74, 44]) }),
+    );
+    bed.position.set(x, 0.11, 0);
+    bed.receiveShadow = true;
+    group.add(bed);
 
     const rec = recs[i];
     const kind = rec ? classifyCrop(rec.name) : fallbackKinds[i];
-    const builder = BUILDERS[kind] || buildWheat;
-    const crop = builder(THREE);
+    const maturity = rec ? 0.45 + (Number(rec.score) / 100) * 0.55 : 0.6;
+    const crop = createCropField(THREE, kind === 'other' ? 'wheat' : kind, {
+      width: 4.0, depth: 3.2, cols: 16, rows: 9, maturity, seed: 100 + i,
+    });
+    crop.group.position.set(x, 0.24, 0);
+    group.add(crop.group);
+
     const emphasis = rec ? scoreToEmphasis(rec.score) : 0.7;
-    crop.scale.setScalar(i === 0 ? emphasis : 0.85);
-    crop.position.set(x, 0.18, 0);
-    group.add(crop);
+    crop.group.scale.setScalar(0.9 + emphasis * 0.12);
 
     if (i === 0 && rec) {
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(1.55, 1.72, 40),
-        new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+        new THREE.RingGeometry(2.3, 2.48, 48),
+        new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(x, 0.2, 0);
+      ring.position.set(x, 0.26, 0);
       group.add(ring);
+      group.userData.ring = ring;
     }
 
     const score = rec ? Math.round(rec.score ?? 0) : null;
-    const caption = labelSprite(THREE, `${rec?.name || 'Candidate crop'}${score !== null ? ` · ${score}` : ''}`, { size: 0.52 });
-    caption.position.set(x, 1.95, 0);
+    const caption = labelSprite(
+      THREE,
+      `${rec?.name || 'Candidate crop'}${score !== null ? ` · suitability ${score}` : ''}`,
+      { size: 0.5, color: i === 0 ? '#d8ffe8' : '#cfe0d2' },
+    );
+    caption.position.set(x, 2.9, 0);
     group.add(caption);
   });
 
+  const tufts = createGrassTufts(THREE, { count: 140, area: { x: 38, z: 20 }, seed: 21 });
+  group.add(tufts.group);
+  for (let i = 0; i < 6; i += 1) {
+    const tree = createTree(THREE, 0.9 + (i % 2) * 0.25, i + 60);
+    tree.group.position.set(-16 + i * 6.4, 0, -9.5);
+    group.add(tree.group);
+  }
+
+  let t = 0;
   return {
     group,
-    bg: 0x0f2016,
-    fog: 0x0f2016,
-    cam: { pos: [0, 4.6, 12.2], look: [0, 0.8, 0] },
-    update() {},
+    bg: 0x14281c,
+    fog: 0x14281c,
+    cam: { pos: [0, 4.6, 13.4], look: [0, 0.9, 0] },
+    update(dt) {
+      t += dt;
+      if (group.userData.ring) group.userData.ring.material.opacity = 0.4 + Math.sin(t * 2.4) * 0.18;
+      tufts.update(t, 0.16);
+    },
+    driftCamera(camera, progress) {
+      camera.position.x = Math.sin(progress * Math.PI) * 2.2;
+    },
     dispose() { disposeGroup(THREE, group); },
   };
 }

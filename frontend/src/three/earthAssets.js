@@ -230,6 +230,8 @@ export function createEarthSystem(THREE, { radius = 3, lightweight = false } = {
     map: makeProceduralEarthTexture(THREE),
     roughness: 0.88,
     metalness: 0.06,
+    emissive: 0x2c4d6e,
+    emissiveIntensity: 0.34,
   });
   const earth = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 40), material);
   earth.rotation.y = Math.PI * 0.6;

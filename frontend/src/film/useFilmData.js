@@ -33,7 +33,7 @@ export function useFilmData() {
     let alive = true;
     (async () => {
       try {
-        const response = await apiClient.get('/journey/film', { timeout: 20000 });
+        const response = await apiClient.get('/journey/film', { timeout: 60000 });
         if (alive) {
           setFilm(response.data);
           setLoading(false);
@@ -46,7 +46,7 @@ export function useFilmData() {
       const entries = await Promise.all(
         Object.entries(FALLBACK_ENDPOINTS).map(async ([key, url]) => {
           try {
-            const response = await apiClient.get(url, { timeout: 15000 });
+            const response = await apiClient.get(url, { timeout: 30000 });
             return [key, response.data];
           } catch (error) {
             const detail = error?.response?.status

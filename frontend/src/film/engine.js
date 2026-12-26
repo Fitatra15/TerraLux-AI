@@ -1,4 +1,5 @@
 import { createEarthSystem, createStarfield, disposeEarthObject } from '../three/earthAssets';
+import { createTerrainAsset } from './three/terrain';
 import { buildTimeline, locateBeat, TRANSITION_S } from './director';
 import { buildPlanet } from './scenes/planet';
 import { buildApproach } from './scenes/approach';
@@ -47,22 +48,34 @@ export function createFilmEngine(THREE, mount, opts = {}) {
   renderer.setSize(mount.clientWidth, mount.clientHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   mount.appendChild(renderer.domElement);
   if (typeof window !== 'undefined') window.__terraluxWebGL = true;
 
-  scene.add(new THREE.AmbientLight(0x8fb8d8, 0.36));
-  scene.add(new THREE.HemisphereLight(0x9fd8ff, 0x0a140c, 0.44));
-  const key = new THREE.DirectionalLight(0xfff2dc, 2.2);
-  key.position.set(10, 14, 8);
+  scene.add(new THREE.AmbientLight(0x8fb8d8, 0.34));
+  scene.add(new THREE.HemisphereLight(0x9fd8ff, 0x1a140c, 0.5));
+  const key = new THREE.DirectionalLight(0xfff2dc, 1.95);
+  key.position.set(12, 18, 10);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -24;
+  key.shadow.camera.right = 24;
+  key.shadow.camera.top = 24;
+  key.shadow.camera.bottom = -24;
+  key.shadow.camera.near = 2;
+  key.shadow.camera.far = 70;
+  key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x3f7d9c, 0.5);
-  fill.position.set(-8, 4, -6);
+  const fill = new THREE.DirectionalLight(0x3f7d9c, 0.55);
+  fill.position.set(-10, 6, -8);
   scene.add(fill);
 
   // Shared planetary assets; built once and owned by the engine.
   const shared = {
-    earth: createEarthSystem(THREE, { radius: 3, lightweight: false }),
+    earth: createEarthSystem(THREE, { radius: 3.55, lightweight: false }),
     stars: createStarfield(THREE, { lightweight: false }),
+    terrain: createTerrainAsset(THREE, 49.4958, 5.9806),
   };
 
   const state = { film };
@@ -147,7 +160,10 @@ export function createFilmEngine(THREE, mount, opts = {}) {
     }
 
     const inst = instances[timeline[current]?.key];
-    if (inst) inst.update(dt, { progress: loc.progress, data: slices(), camera });
+    if (inst) {
+      inst.update(dt, { progress: loc.progress, data: slices(), camera });
+      if (typeof inst.driftCamera === 'function') inst.driftCamera(camera, loc.progress, dt, lookTarget);
+    }
     camera.lookAt(lookTarget);
     renderer.render(scene, camera);
   }
