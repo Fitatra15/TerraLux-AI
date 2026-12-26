@@ -22,8 +22,8 @@ export function buildWeather(THREE, ctx) {
   group.add(ground);
 
   // Sun sphere + warmth tint from current temperature (neutral when missing).
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
-  sun.position.set(-14, 12, -12);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(1.35, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.95 }));
+  sun.position.set(-9, 10.5, 5);
   group.add(sun);
   const currentTemp = current.temperature_2m ?? current.temperature_c;
   const warmth = temperatureToLightWarmth(currentTemp ?? reference.mean_temperature_c);
@@ -87,6 +87,8 @@ export function buildWeather(THREE, ctx) {
   let t = 0;
   return {
     group,
+    bg: 0x26394a,
+    fog: 0x26394a,
     cam: { pos: [2.5, 9.5, 18], look: [0, 0.6, 0] },
     update(dt) {
       t += dt;

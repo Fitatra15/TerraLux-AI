@@ -27,7 +27,7 @@ export function buildSoil(THREE, ctx) {
     const [r, g, b] = moistureSoilColor(fill);
     const mat = stdMat(THREE, new THREE.Color(r, g, b), { roughness: 1 });
     const band = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.62, 4.6), mat);
-    band.position.y = -0.32 - i * 0.62;
+    band.position.y = -0.34 - i * 0.62;
     bandGroup.add(band);
 
     // Clay texture speckles.
@@ -48,10 +48,10 @@ export function buildSoil(THREE, ctx) {
 
     const caption = labelSprite(
       THREE,
-      `${row.depth_cm} · pH ${row.ph ?? '—'} · ${row.wrb_class || 'loam'}`,
-      { size: 0.46, color: '#ffe9b8' },
+      `${row.depth_cm} cm · pH ${row.ph ?? '—'} · ${row.wrb_class || 'loam'}`,
+      { size: 0.44, color: '#ffe9b8' },
     );
-    caption.position.set(3.6, band.position.y, 0);
+    caption.position.set(3.55, band.position.y, 0.4);
     bandGroup.add(caption);
   });
   group.add(bandGroup);
@@ -60,10 +60,10 @@ export function buildSoil(THREE, ctx) {
   const top = rows[0] || {};
   const soc = Number(top.soc_pct) || 0;
   const crust = new THREE.Mesh(
-    new THREE.BoxGeometry(5.8, 0.16, 4.8),
+    new THREE.BoxGeometry(5.8, 0.12, 4.8),
     stdMat(THREE, new THREE.Color(0.32 - Math.min(0.12, soc * 0.004), 0.26, 0.16), { roughness: 1 }),
   );
-  crust.position.y = 0.08;
+  crust.position.y = 0.06;
   group.add(crust);
 
   // Moisture points below the cut plane from digital-twin layers.
@@ -89,7 +89,9 @@ export function buildSoil(THREE, ctx) {
 
   return {
     group,
-    cam: { pos: [6.4, 3.4, 8.6], look: [0, -0.7, 0] },
+    bg: 0x17120c,
+    fog: 0x17120c,
+    cam: { pos: [5.0, 1.25, 6.4], look: [0, -0.55, 0] },
     update(dt) {
       moisture.rotation.y += dt * 0.05;
     },

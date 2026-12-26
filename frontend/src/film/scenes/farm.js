@@ -94,6 +94,8 @@ export function buildFarm(THREE, ctx) {
   let pivotAngle = 0;
   return {
     group,
+    bg: 0x122417,
+    fog: 0x122417,
     cam: { pos: [14, 9.5, 15], look: [1.5, 0.6, 1] },
     update(dt, ctx2 = {}) {
       const progress = ctx2.progress ?? 0;

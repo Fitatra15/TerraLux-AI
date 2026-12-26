@@ -70,6 +70,8 @@ export function buildParcel(THREE, ctx) {
   let t = 0;
   return {
     group,
+    bg: 0x0d1a10,
+    fog: 0x0d1a10,
     cam: { pos: [12.5, 9.5, 14.5], look: [0, 0.6 + lift, 0] },
     update(dt) {
       t += dt;

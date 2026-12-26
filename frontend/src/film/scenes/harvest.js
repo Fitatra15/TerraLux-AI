@@ -100,6 +100,8 @@ export function buildHarvest(THREE, ctx) {
   let angle = 0;
   return {
     group,
+    bg: 0x18200f,
+    fog: 0x18200f,
     cam: { pos: [12.3, 7.5, 13.5], look: [1.8, 0.8, 0] },
     update(dt) {
       angle += dt * 0.22;

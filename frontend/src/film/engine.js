@@ -48,6 +48,7 @@ export function createFilmEngine(THREE, mount, opts = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   mount.appendChild(renderer.domElement);
+  if (typeof window !== 'undefined') window.__terraluxWebGL = true;
 
   scene.add(new THREE.AmbientLight(0x8fb8d8, 0.36));
   scene.add(new THREE.HemisphereLight(0x9fd8ff, 0x0a140c, 0.44));
@@ -64,17 +65,19 @@ export function createFilmEngine(THREE, mount, opts = {}) {
     stars: createStarfield(THREE, { lightweight: false }),
   };
 
-  let timeline = buildTimeline(film?.scenes);
+  const state = { film };
+  let timeline = buildTimeline(state.film?.scenes);
   const instances = {};
   let current = -1;
   let flight = null;
   let raf = 0;
-  let elapsed = 0;
-  const clock = new THREE.Clock();
+  // Wall-clock timeline: beat pacing stays exact even if the GPU drops frames.
+  const startMs = performance.now();
+  let lastMs = startMs;
   const lookTarget = new THREE.Vector3(0, 0, 0);
 
-  const slices = () => film?.slices || {};
-  const buildContext = (key) => ({ film, data: slices(), shared, scene });
+  const slices = () => state.film?.slices || {};
+  const buildContext = (key) => ({ film: state.film, data: slices(), shared, scene });
 
   function ensure(key) {
     if (instances[key]) return instances[key];
@@ -113,10 +116,14 @@ export function createFilmEngine(THREE, mount, opts = {}) {
     const inst = ensure(beat.key);
     Object.entries(instances).forEach(([key, item]) => {
       let visible = key === beat.key;
-      if (key === 'planet') visible = i <= 2;
-      if (key === 'approach') visible = i === 1 || i === 2;
+      if (key === 'planet') visible = i <= 1;
+      if (key === 'approach') visible = i === 1;
       item.group.visible = visible;
     });
+    if (inst?.bg) {
+      scene.background.set(inst.bg);
+      if (inst.fog) scene.fog.color.set(inst.fog);
+    }
     if (inst) applyCamera(inst, instant);
     current = i;
     onBeat(i);
@@ -124,8 +131,10 @@ export function createFilmEngine(THREE, mount, opts = {}) {
 
   function tick() {
     raf = requestAnimationFrame(tick);
-    const dt = Math.min(clock.getDelta(), 0.05);
-    elapsed += dt;
+    const nowMs = performance.now();
+    const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
+    lastMs = nowMs;
+    const elapsed = (nowMs - startMs) / 1000;
     const loc = locateBeat(timeline, elapsed);
     if (loc.index !== current) setBeat(loc.index, false);
 
@@ -159,16 +168,12 @@ export function createFilmEngine(THREE, mount, opts = {}) {
   return {
     setBeat,
     setFilm(nextFilm) {
-      Object.values(instances).forEach((inst) => {
-        inst.dispose?.();
-        scene.remove(inst.group);
-      });
-      Object.keys(instances).forEach((k) => delete instances[k]);
+      state.film = nextFilm;
       timeline = buildTimeline(nextFilm?.scenes);
-      film = nextFilm;
-      current = -1;
-      flight = null;
-      setBeat(0, true);
+      const data = slices();
+      Object.values(instances).forEach((inst) => {
+        if (typeof inst.onData === 'function') inst.onData(data);
+      });
     },
     dispose() {
       cancelAnimationFrame(raf);

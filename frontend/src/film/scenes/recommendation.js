@@ -110,6 +110,8 @@ export function buildRecommendation(THREE, ctx) {
 
   return {
     group,
+    bg: 0x0f2016,
+    fog: 0x0f2016,
     cam: { pos: [0, 4.6, 12.2], look: [0, 0.8, 0] },
     update() {},
     dispose() { disposeGroup(THREE, group); },

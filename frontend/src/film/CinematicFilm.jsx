@@ -10,28 +10,35 @@ import { createFilmEngine } from './engine';
 /**
  * Automatic cinematic homepage.
  *
- * The WebGL canvas fills the viewport; an internal director advances beats with
- * no visible playback, stage, speed or camera controls. A single short caption
- * types per beat and moves on automatically. Authentication lives in a separate
- * discreet dock and never replaces the scene.
+ * The renderer and Earth scene start immediately; the consolidated scientific
+ * payload streams in and the director calls `setFilm` when ready, so the first
+ * visual never waits on a slow API response. No playback, stage, speed, camera,
+ * motion or scenario controls exist; an internal director advances every beat.
  */
 export default function CinematicFilm() {
-  const { film, loading } = useFilmData();
+  const { film } = useFilmData();
   const mountRef = useRef(null);
   const engineRef = useRef(null);
+  const filmRef = useRef(null);
+  filmRef.current = film;
   const [beat, setBeat] = useState(0);
   const [webgl] = useState(() => webGLAvailable());
+  const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!webgl || loading) return undefined;
+    if (!webgl) return undefined;
     let cancelled = false;
     (async () => {
       try {
         const THREE = await loadThree();
         if (cancelled || !mountRef.current) return;
-        const engine = createFilmEngine(THREE, mountRef.current, { film, onBeat: setBeat });
+        const engine = createFilmEngine(THREE, mountRef.current, {
+          film: filmRef.current,
+          onBeat: setBeat,
+        });
         engineRef.current = engine;
+        setReady(true);
       } catch (error) {
         console.warn('[CinematicFilm] 3D renderer unavailable:', error);
         if (!cancelled) setFailed(true);
@@ -42,7 +49,11 @@ export default function CinematicFilm() {
       engineRef.current?.dispose();
       engineRef.current = null;
     };
-  }, [webgl, loading, film?.contract_version]);
+  }, [webgl]);
+
+  useEffect(() => {
+    if (film && engineRef.current) engineRef.current.setFilm(film);
+  }, [film]);
 
   const timeline = buildTimeline(film?.scenes);
   const beatKey = timeline[beat]?.key || 'planet';
@@ -61,7 +72,7 @@ export default function CinematicFilm() {
       )}
       {showFallback && <FallbackFilm />}
 
-      {loading && !showFallback && (
+      {!ready && !showFallback && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
           <p className="text-[11px] font-mono text-emerald-200/70 tracking-wide">Preparing scientific scenes…</p>
         </div>

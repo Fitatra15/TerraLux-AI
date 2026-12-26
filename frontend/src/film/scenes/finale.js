@@ -39,6 +39,8 @@ export function buildFinale(THREE, ctx) {
   let t = 0;
   return {
     group,
+    bg: 0x0e1c14,
+    fog: 0x0e1c14,
     cam: { pos: [0, 15.5, 20], look: [0, 0, 0] },
     update(dt) {
       t += dt;

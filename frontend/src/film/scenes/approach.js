@@ -37,6 +37,8 @@ export function buildApproach(THREE, ctx) {
   let t = 0;
   return {
     group,
+    bg: 0x02060d,
+    fog: 0x02060d,
     cam: { pos: [4.6, 2.6, 9.5], look: [mx * 0.7, my * 0.7, mz * 0.7] },
     update(dt) {
       t += dt;

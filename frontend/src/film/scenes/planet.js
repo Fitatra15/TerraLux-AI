@@ -24,6 +24,8 @@ export function buildPlanet(THREE, ctx) {
   let t = 0;
   return {
     group,
+    bg: 0x02060d,
+    fog: 0x02060d,
     cam: { pos: [0, 5.2, 24], look: [0, 0, 0] },
     update(dt) {
       t += dt;

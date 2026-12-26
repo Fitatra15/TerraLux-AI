@@ -128,6 +128,8 @@ export function buildGrowth(THREE, ctx) {
 
   return {
     group,
+    bg: 0x101d12,
+    fog: 0x101d12,
     cam: { pos: [0, 3.8, 9.6], look: [0, 0.25, 0] },
     update(dt, ctx2 = {}) {
       const progress = ctx2.progress ?? 0;
