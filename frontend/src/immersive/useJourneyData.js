@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import apiClient from '../api/client';
 
 /**
- * Public journey data loader.
- * Each slice degrades independently: a failed upstream call becomes an
- * UNAVAILABLE payload instead of blocking the whole cinematic tour.
+ * Public journey data loader shared by the immersive 3D experience.
+ * Each slice degrades independently to an explicit UNAVAILABLE payload instead
+ * of blocking the scene.
  */
 export const JOURNEY_ENDPOINTS = {
   context: '/journey/context',
@@ -43,8 +43,7 @@ export function useJourneyData() {
 
     Promise.all(calls).then((entries) => {
       if (!alive) return;
-      const merged = Object.fromEntries(entries);
-      setData(merged);
+      setData(Object.fromEntries(entries));
       setFailed(Object.fromEntries(
         entries.filter(([, slice]) => slice?.data_status === 'UNAVAILABLE' && slice?.error)
           .map(([key, slice]) => [key, slice.error]),

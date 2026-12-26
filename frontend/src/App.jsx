@@ -15,7 +15,6 @@ import Home from './pages/Home';
 import ParcelDetail from './pages/ParcelDetail';
 import Dashboard from './pages/Dashboard';
 import LoginPage from './pages/LoginPage';
-import JourneyPage from './journey/JourneyPage';
 import ScienceExplorerPage from './pages/ScienceExplorerPage';
 import { PrivacyPage, TermsPage } from './pages/LegalPages';
 
@@ -81,7 +80,6 @@ function Shell({ mobileSidebarOpen, onOpenSidebar, onCloseSidebar }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const loginMode = location.pathname === '/login';
-  const journeyMode = location.pathname === '/journey';
 
   return (
     <div className="min-h-screen bg-[#02060d] text-slate-100 flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -93,11 +91,11 @@ function Shell({ mobileSidebarOpen, onOpenSidebar, onCloseSidebar }) {
       <div className={`flex-1 flex flex-col ${isAuthenticated ? 'md:pl-64 transition-all duration-300' : ''}`}>
         {isAuthenticated && <Topbar onOpenSidebar={onOpenSidebar} />}
 
-        <main className={loginMode || journeyMode ? 'relative flex-1 flex flex-col' : 'flex-1 p-2 sm:p-4'}>
+        <main className={loginMode ? 'relative flex-1 flex flex-col' : 'flex-1 p-2 sm:p-4'}>
           <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/journey" element={<JourneyPage />} />
+            <Route path="/journey" element={<Navigate to="/login" replace />} />
             <Route path="/guides" element={<GuidesPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/passport/verify/:hash" element={<PassportVerifyPage />} />
@@ -125,7 +123,7 @@ function Shell({ mobileSidebarOpen, onOpenSidebar, onCloseSidebar }) {
           </Routes>
         </main>
 
-        {isAuthenticated ? <AuthenticatedFooter /> : (!loginMode && !journeyMode && <PublicFooter />)}
+        {isAuthenticated ? <AuthenticatedFooter /> : (!loginMode && <PublicFooter />)}
       </div>
     </div>
   );

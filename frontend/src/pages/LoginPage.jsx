@@ -2,22 +2,13 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Lock, Mail, UserPlus, LogIn, AlertTriangle, Globe2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import Logo from '../components/Logo';
-import UniverseScene from '../three/UniverseScene';
-import TypewriterHeadline from '../components/TypewriterHeadline';
+import ImmersiveScene from '../immersive/ImmersiveScene';
 
 /**
- * Rotating scientific headlines: typed letter by letter, held with a pulsing
- * highlighted phrase, erased progressively, then smoothly replaced. The block
- * sits beside the planet on desktop and above the sign-in sheet on mobile; it
- * never intercepts pointer events and never covers the Earth itself.
+ * Sign-in shell over the immersive seven-stage 3D homepage journey.
+ * Authentication form, validation and submit flow are unchanged; the canvas
+ * behind provides Earth → field → market exploration without blocking inputs.
  */
-const HERO_PHRASES = [
-  { text: 'We explore the unknown.', highlights: [{ word: 'unknown' }] },
-  { text: 'We observe our planet.', highlights: [{ word: 'planet' }] },
-  { text: "We understand Earth's systems.", highlights: [{ word: "Earth's systems" }] },
-  { text: 'We transform scientific data into decisions.', highlights: [{ word: 'decisions' }] },
-];
 
 export default function LoginPage() {
   const { login, register } = useAuth();
@@ -52,32 +43,9 @@ export default function LoginPage() {
 
   return (
     <div className="relative h-screen overflow-hidden" data-testid="login-page">
-      {/* Immersive space environment behind the compact sign-in panel. */}
+      {/* Full-screen interactive 3D journey behind the compact sign-in panel. */}
       <div className="absolute inset-0">
-        <UniverseScene showControls />
-      </div>
-
-      {/* Brand mark, top-left */}
-      <div className="absolute top-5 left-5 z-20 flex items-center gap-3">
-        <Logo variant="dark" size="sm" withText={false} />
-        <div className="space-y-0.5">
-          <p className="font-serif text-white font-bold leading-none">
-            TerraLux <span className="text-emerald-400">AI</span>
-          </p>
-          <p className="text-[10px] font-mono text-emerald-300/80 tracking-[0.18em] uppercase">
-            Global Agricultural Intelligence
-          </p>
-        </div>
-      </div>
-
-      {/* Cinematic rotating headline: right of the planet on desktop, above the sheet on mobile. */}
-      <div className="pointer-events-none absolute z-10 inset-x-4 top-[7.5rem] lg:inset-x-auto lg:left-auto lg:right-14 lg:top-1/2 lg:-translate-y-1/2 lg:w-[430px] xl:w-[500px]">
-        <TypewriterHeadline
-          phrases={HERO_PHRASES}
-          eyebrow="TerraLux Earth intelligence stream"
-          testId="hero-typewriter"
-          className="font-serif font-bold text-2xl leading-snug sm:text-3xl lg:text-[2.4rem] lg:leading-[1.25] xl:text-[2.7rem] text-glow-mint"
-        />
+        <ImmersiveScene />
       </div>
 
       {/* Compact auth panel: left column on desktop, bottom sheet on mobile */}
@@ -171,24 +139,14 @@ export default function LoginPage() {
           <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-1">
             <span>Provenance-labelled evidence</span>
             <div className="flex gap-3 items-center">
-              <Link to="/journey" className="text-emerald-300/90 hover:text-emerald-200 transition-colors">
-                Explore the science journey
-              </Link>
               <Link to="/privacy" className="hover:text-emerald-300">Privacy</Link>
               <Link to="/terms" className="hover:text-emerald-300">Terms</Link>
             </div>
           </div>
+          <p className="text-[9px] font-mono text-slate-500 leading-snug">
+            NASA POWER · Open-Meteo · ISRIC SoilGrids · FAO ECOCROP — advisory science platform; status labels preserved on every result.
+          </p>
         </div>
-      </div>
-
-      {/* Discreet scientific source strip, bottom-right */}
-      <div className="absolute bottom-4 right-4 z-10 hidden md:block text-right space-y-1 pointer-events-none">
-        <p className="text-[10px] font-mono text-slate-300/80">
-          NASA POWER · Open-Meteo · ISRIC SoilGrids · FAO ECOCROP
-        </p>
-        <p className="text-[10px] font-mono text-slate-500">
-          Advisory science platform · status labels preserved on every result
-        </p>
       </div>
     </div>
   );
