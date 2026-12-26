@@ -208,7 +208,7 @@ export default function ImmersiveScene() {
       </header>
 
       {/* Short animated caption near the stage action (non-interactive) */}
-      <div className="pointer-events-none absolute z-10 left-4 right-4 top-[11rem] sm:left-6 sm:right-auto sm:top-[8.6rem] sm:w-[440px] lg:top-24">
+      <div className="pointer-events-none absolute z-10 left-4 right-4 top-[12.6rem] sm:left-6 sm:right-auto sm:top-[8.6rem] sm:w-[440px] lg:top-24">
         <TypewriterHeadline
           key={active.key}
           phrases={[active.phrase]}
