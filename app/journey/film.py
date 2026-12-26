@@ -86,6 +86,10 @@ FIELD_BINDINGS: List[Dict[str, Any]] = [
      "transform": "metres scaled into scene units; gentle relief only", "unit": "metres"},
     {"scene": "parcel", "backend_field": "parcel.slope_pct", "visual_property": "terrain tilt tint",
      "transform": "percent → mild inclination factor", "unit": "percent"},
+    {"scene": "parcel", "backend_field": "parcel.latitude / parcel.longitude",
+     "visual_property": "Esri World Imagery basemap tile centre (visual reference only)",
+     "transform": "WGS84 degrees → Web Mercator tile coordinates at zoom 15; fallback procedural texture offline",
+     "unit": "degrees_wgs84"},
     {"scene": "weather", "backend_field": "climate.current.temperature_2m", "visual_property": "sunlight warmth tint",
      "transform": "°C mapped to warm/cool light colour; neutral when current is {}", "unit": "degrees_celsius"},
     {"scene": "weather", "backend_field": "climate.forecast_days[].rain_mm", "visual_property": "rain particle density and fall speed",
@@ -256,6 +260,19 @@ def _gate_inventory(parcel: Optional[Parcel], slices: Dict[str, Any]) -> List[Di
         "blocker": None if fx.get("data_status") == DataStatus.REAL.value else (
             "FX adapter unreachable; a static reference table would be labelled ESTIMATED, never REAL."
         ),
+    })
+
+    # Client-side satellite basemap framing (visual reference only).
+    gates.append({
+        "key": "esri_basemap_tiles",
+        "label": "Esri World Imagery client basemap (visual reference only)",
+        "data_status": DataStatus.ESTIMATED.value,
+        "source": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer (browser tile render)",
+        "blocker": None,
+        "limitations": "Reference imagery used to frame the real WGS84 parcel coordinates; it is not "
+                        "analysis-ready Sentinel-2 NDVI pixels and not an official cadastre polygon. Offline "
+                        "browsers fall back to a deterministic procedural pasture texture; no scientific "
+                        "measurement is inferred from the basemap.",
     })
     return gates
 

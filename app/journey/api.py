@@ -7,6 +7,7 @@ than HTTP 500s so the public tour remains navigable.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends
@@ -73,9 +74,26 @@ def journey_market(db: Session = Depends(get_db)) -> Dict[str, Any]:
     return _safe(journey_service.get_market, db, parcel)
 
 
+_FILM_CACHE: Dict[str, Any] = {"at": 0.0, "payload": None}
+_FILM_CACHE_TTL_S = 300
+
+
 @router.get("/film")
 def journey_film(db: Session = Depends(get_db)) -> Dict[str, Any]:
     """Single cinematic composition payload: one parcel identity, the ordered
-    automatic scene list, backend→3D bindings and an honest source inventory."""
+    automatic scene list, backend→3D bindings and an honest source inventory.
+
+    Successful compositions are cached in-process for five minutes because the
+    upstream science services can be slow to seed; degraded responses are not
+    cached so a recovering upstream can replace them on the next request.
+    """
+    now = time.time()
+    cached = _FILM_CACHE["payload"]
+    if cached and now - float(_FILM_CACHE["at"]) < _FILM_CACHE_TTL_S:
+        return cached
     from app.journey.film import build_film
-    return _safe(build_film, db)
+    payload = _safe(build_film, db)
+    if payload.get("data_status") != "UNAVAILABLE":
+        _FILM_CACHE["payload"] = payload
+        _FILM_CACHE["at"] = now
+    return payload
