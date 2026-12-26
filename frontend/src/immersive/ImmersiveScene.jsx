@@ -181,7 +181,7 @@ export default function ImmersiveScene() {
       )}
 
       {/* Top HUD: brand + motion controls */}
-      <header className="absolute top-0 inset-x-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 pointer-events-none">
+      <header className="absolute top-0 inset-x-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 pointer-events-none">
         <div className="pointer-events-auto flex items-center gap-2.5">
           <p className="font-serif text-white font-bold leading-none text-sm">
             TerraLux <span className="text-emerald-400">AI</span>
@@ -208,7 +208,7 @@ export default function ImmersiveScene() {
       </header>
 
       {/* Short animated caption near the stage action (non-interactive) */}
-      <div className="pointer-events-none absolute z-10 left-4 right-4 top-[8.3rem] sm:left-6 sm:right-auto sm:top-[8.6rem] sm:w-[440px] lg:top-24">
+      <div className="pointer-events-none absolute z-10 left-4 right-4 top-[11rem] sm:left-6 sm:right-auto sm:top-[8.6rem] sm:w-[440px] lg:top-24">
         <TypewriterHeadline
           key={active.key}
           phrases={[active.phrase]}
@@ -220,7 +220,7 @@ export default function ImmersiveScene() {
 
       {/* Stage-specific scene controls */}
       {showDroughtToggle && (
-        <div className="absolute z-20 right-3 top-[12.5rem] sm:right-4 lg:top-28">
+        <div className="absolute z-20 right-3 top-[14rem] sm:right-4 lg:top-28">
           <button type="button" onClick={() => setDrought((v) => !v)}
             className={`px-3 py-1.5 rounded-full border text-[10px] font-mono flex items-center gap-1.5 transition-colors ${drought ? 'bg-amber-400/20 border-amber-300/50 text-amber-200' : 'bg-white/10 border-white/20 text-slate-200'}`}>
             <CloudRain className="w-3 h-3" />
@@ -229,7 +229,7 @@ export default function ImmersiveScene() {
         </div>
       )}
       {showGrowthSlider && (
-        <div className="absolute z-20 right-3 top-[12.5rem] sm:right-4 lg:top-28 w-40 rounded-xl bg-black/45 border border-white/10 p-3 backdrop-blur-md">
+        <div className="absolute z-20 right-3 top-[14rem] sm:right-4 lg:top-28 w-40 rounded-xl bg-black/45 border border-white/10 p-3 backdrop-blur-md">
           <p className="text-[10px] font-mono text-slate-300 mb-1.5 flex items-center gap-1.5">
             <Sprout className="w-3 h-3 text-emerald-300" /> Lifecycle phase
           </p>
@@ -246,7 +246,7 @@ export default function ImmersiveScene() {
       )}
 
       {/* Mobile compact toolbar above the auth sheet; desktop rail at the bottom. */}
-      <nav aria-label="Journey stages" className="lg:hidden absolute top-[3.5rem] inset-x-3 z-20 pointer-events-none">
+      <nav aria-label="Journey stages" className="lg:hidden absolute top-[6.2rem] inset-x-3 z-20 pointer-events-none">
         <ol className="flex gap-1.5 overflow-x-auto pb-1.5">{chips}</ol>
         <div className="flex items-center gap-2 flex-wrap pointer-events-auto">
           {tourControls}

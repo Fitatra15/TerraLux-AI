@@ -8,6 +8,7 @@ import { stdMat, labelSprite, groundPlane, disposeGroup } from '../helpers';
  */
 export function buildFarm(THREE, { data, engineState }) {
   const group = new THREE.Group();
+  group.position.x = 2.2; // keep subjects clear of the auth panel on desktop
   engineState.drought = engineState.drought ?? false;
 
   const ground = groundPlane(THREE, 34, 0x3c4a2c);
@@ -86,7 +87,7 @@ export function buildFarm(THREE, { data, engineState }) {
   let pivotAngle = 0;
   return {
     group,
-    cam: { pos: [13, 9.5, 15], look: [0, 0.6, 1], min: 4, max: 40 },
+    cam: { pos: [15, 9.5, 15], look: [2.2, 0.6, 1], min: 4, max: 40 },
     setState(key, value) {
       if (key === 'drought') engineState.drought = value;
     },

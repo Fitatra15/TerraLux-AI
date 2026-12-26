@@ -92,6 +92,7 @@ function classify(name = '') {
 
 export function buildCrops(THREE, { data }) {
   const group = new THREE.Group();
+  group.position.x = 2.8; // keep subjects clear of the auth panel on desktop
   const recs = data?.recommendation?.top || [];
   const slots = [-4.2, 0, 4.2];
   const names = ['Winter wheat', 'Winter rapeseed', 'Winter barley'];
@@ -130,7 +131,7 @@ export function buildCrops(THREE, { data }) {
 
   return {
     group,
-    cam: { pos: [0, 4.6, 11.8], look: [0, 0.8, 0], min: 3.5, max: 30 },
+    cam: { pos: [2.8, 4.6, 11.8], look: [2.8, 0.8, 0], min: 3.5, max: 30 },
     update() {},
     dispose() { disposeGroup(THREE, group); },
   };

@@ -8,6 +8,7 @@ import { stdMat, labelSprite, groundPlane, cloudSprite, disposeGroup } from '../
  */
 export function buildClimate(THREE, { data, engineState }) {
   const group = new THREE.Group();
+  group.position.x = 2.0; // keep subjects clear of the auth panel on desktop
   engineState.drought = engineState.drought ?? false;
 
   const ground = groundPlane(THREE, 42, 0x4a6a3a, { segmentsX: 32, segmentsZ: 32 });
@@ -77,7 +78,7 @@ export function buildClimate(THREE, { data, engineState }) {
 
   return {
     group,
-    cam: { pos: [0, 9.5, 18], look: [0, 0.6, 0], min: 5, max: 44 },
+    cam: { pos: [2.5, 9.5, 18], look: [2.0, 0.6, 0], min: 5, max: 44 },
     setState(key, value) {
       if (key === 'drought') engineState.drought = value;
     },

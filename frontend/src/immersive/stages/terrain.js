@@ -8,6 +8,7 @@ import { stdMat, labelSprite, groundPlane, noise2, cloudSprite, disposeGroup } f
  */
 export function buildTerrain(THREE, { data }) {
   const group = new THREE.Group();
+  group.position.x = 2.0; // keep subjects clear of the auth panel on desktop
 
   const ground = groundPlane(THREE, 46, 0x33502a, {
     segmentsX: 56,
@@ -70,7 +71,7 @@ export function buildTerrain(THREE, { data }) {
   let t = 0;
   return {
     group,
-    cam: { pos: [13, 11.5, 16], look: [0, 0.4, -1], min: 5, max: 46 },
+    cam: { pos: [15, 11.5, 16], look: [2.0, 0.4, -1], min: 5, max: 46 },
     update(dt, active) {
       t += dt;
       if (active) {

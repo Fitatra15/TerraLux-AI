@@ -19,6 +19,7 @@ export const GROWTH_PHASES = [
 
 export function buildGrowth(THREE, { data, engineState }) {
   const group = new THREE.Group();
+  group.position.x = 2.2; // keep subjects clear of the auth panel on desktop
 
   // Soil profile box; top surface y = 0.
   const soil = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.7, 5.2), stdMat(THREE, 0x5a4028, { roughness: 1 }));
@@ -140,7 +141,7 @@ export function buildGrowth(THREE, { data, engineState }) {
 
   return {
     group,
-    cam: { pos: [0, 3.8, 9.6], look: [0, 0.25, 0], min: 2.4, max: 22 },
+    cam: { pos: [2.2, 3.8, 9.6], look: [2.2, 0.25, 0], min: 2.4, max: 22 },
     setState(key, value) {
       if (key === 'phase') applyPhase(Math.max(0, Math.min(GROWTH_PHASES.length - 1, value)));
       if (key === 'growthIrrigated') engineState.growthIrrigated = value;

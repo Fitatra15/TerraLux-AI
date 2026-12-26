@@ -8,6 +8,7 @@ import { stdMat, labelSprite, groundPlane, disposeGroup } from '../helpers';
  */
 export function buildMarket(THREE, { data }) {
   const group = new THREE.Group();
+  group.position.x = 1.8; // keep subjects clear of the auth panel on desktop
 
   const ground = groundPlane(THREE, 36, 0x2c3527);
   group.add(ground);
@@ -87,7 +88,7 @@ export function buildMarket(THREE, { data }) {
   let angle = 0;
   return {
     group,
-    cam: { pos: [10.5, 7.5, 13.5], look: [0, 0.8, 0], min: 4, max: 38 },
+    cam: { pos: [12.3, 7.5, 13.5], look: [1.8, 0.8, 0], min: 4, max: 38 },
     update(dt, active) {
       if (active) {
         angle += dt * 0.22;
