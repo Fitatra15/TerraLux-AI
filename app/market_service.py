@@ -142,7 +142,10 @@ def fetch_live_price(
     force_refresh: bool = False,
 ) -> Dict[str, Any]:
     cache_dir = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     path = _cache_path("price", product_key, cache_dir)
 
     if not force_refresh:
@@ -273,7 +276,10 @@ def fetch_fx_rate(
     base = (base or "EUR").upper()
     target = (target or "MGA").upper()
     cache_dir = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     path = _cache_path("fx", f"{base}_{target}", cache_dir)
 
     if not force_refresh:
