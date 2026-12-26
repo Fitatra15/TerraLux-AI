@@ -102,12 +102,19 @@
 }
 
 .tw-status {
+  display: none;
   font-family: "JetBrains Mono", monospace;
   font-size: 10px;
   letter-spacing: 0.14em;
   color: rgba(148, 163, 184, 0.55);
   margin-left: auto;
   white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .tw-status {
+    display: block;
+  }
 }
 
 @keyframes twRise {
