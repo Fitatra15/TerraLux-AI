@@ -216,3 +216,18 @@
     animation: none !important;
   }
 }
+
+/* ---- Automatic cinematic film (public homepage) ---- */
+#root, .relative.h-screen {
+  background: #02060d;
+}
+.film-caption .tw-title {
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85), 0 0 22px rgba(110, 231, 183, 0.18);
+}
+.film-caption .tw-title .tw-word {
+  color: #e7fdf3;
+}
+.film-caption .tw-title .tw-word.hl {
+  color: #6ee7b7;
+}
+canvas { display: block; }
