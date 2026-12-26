@@ -170,7 +170,10 @@ export default function LoginPage() {
 
           <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-1">
             <span>Provenance-labelled evidence</span>
-            <div className="flex gap-3">
+            <div className="flex gap-3 items-center">
+              <Link to="/journey" className="text-emerald-300/90 hover:text-emerald-200 transition-colors">
+                Explore the science journey
+              </Link>
               <Link to="/privacy" className="hover:text-emerald-300">Privacy</Link>
               <Link to="/terms" className="hover:text-emerald-300">Terms</Link>
             </div>

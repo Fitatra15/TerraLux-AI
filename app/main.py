@@ -2598,6 +2598,11 @@ app.include_router(knowledge_router, prefix="/api")
 app.include_router(twin3d_router)
 app.include_router(twin3d_router, prefix="/api")
 
+# Public cinematic scientific journey (read-only; composes existing engines)
+from app.journey.api import router as journey_router  # noqa: E402
+app.include_router(journey_router)
+app.include_router(journey_router, prefix="/api")
+
 # Public verification API under /api only, so the React SPA owns /passport/verify/:hash
 app.add_api_route(
     "/api/passport/verify/{hash_code}",
