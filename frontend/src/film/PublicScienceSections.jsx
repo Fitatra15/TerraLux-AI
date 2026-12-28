@@ -151,31 +151,42 @@ function usePublicStatus() {
   const [status, setStatus] = useState({ health: 'loading', film: 'loading' });
   useEffect(() => {
     let alive = true;
+    const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
     (async () => {
-      try {
-        const res = await apiClient.get('/health', { timeout: 8000 });
-        if (alive) {
-          setStatus((s) => ({
-            ...s,
-            health: { ok: res.data?.status === 'ok', revision: res.data?.revision || null },
-          }));
+      // Health: one retry after a transient aborted/degraded response; a real
+      // failure still renders the honest "offline" chip instead of guessing.
+      for (let attempt = 0; attempt < 2 && alive; attempt += 1) {
+        try {
+          const res = await apiClient.get('/health', { timeout: 8000 });
+          if (alive) {
+            setStatus((s) => ({
+              ...s,
+              health: { ok: res.data?.status === 'ok', revision: res.data?.revision || null },
+            }));
+          }
+          break;
+        } catch {
+          if (attempt === 1 && alive) setStatus((s) => ({ ...s, health: { ok: false } }));
+          else await wait(1200);
         }
-      } catch {
-        if (alive) setStatus((s) => ({ ...s, health: { ok: false } }));
       }
-      try {
-        const res = await apiClient.get('/journey/film', { timeout: 10000 });
-        if (alive) {
-          setStatus((s) => ({
-            ...s,
-            film: {
-              ok: Boolean(res.data?.auto_presentation),
-              scenes: Array.isArray(res.data?.scenes) ? res.data.scenes.length : 0,
-            },
-          }));
+      for (let attempt = 0; attempt < 2 && alive; attempt += 1) {
+        try {
+          const res = await apiClient.get('/journey/film', { timeout: 10000 });
+          if (alive) {
+            setStatus((s) => ({
+              ...s,
+              film: {
+                ok: Boolean(res.data?.auto_presentation),
+                scenes: Array.isArray(res.data?.scenes) ? res.data.scenes.length : 0,
+              },
+            }));
+          }
+          break;
+        } catch {
+          if (attempt === 1 && alive) setStatus((s) => ({ ...s, film: { ok: false } }));
+          else await wait(1500);
         }
-      } catch {
-        if (alive) setStatus((s) => ({ ...s, film: { ok: false } }));
       }
     })();
     return () => { alive = false; };
