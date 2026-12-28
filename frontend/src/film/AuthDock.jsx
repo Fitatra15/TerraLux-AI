@@ -8,14 +8,22 @@ import { useAuth } from '../context/AuthContext';
  * Collapsed by default to a small "Sign in" entry; the expanded panel stays
  * compact so the 3D scene remains visible around it. Existing sign-in / register
  * logic and validation are preserved; no large opaque cover is rendered.
+ *
+ * Open state may be controlled by the parent homepage (CTA button below the
+ * film); standalone usage keeps its own internal state unchanged.
  */
-export default function AuthDock() {
+export default function AuthDock({ open: controlledOpen, onOpenChange }) {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || '/';
 
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : innerOpen;
+  const setOpen = (value) => {
+    if (onOpenChange) onOpenChange(value);
+    else setInnerOpen(value);
+  };
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
