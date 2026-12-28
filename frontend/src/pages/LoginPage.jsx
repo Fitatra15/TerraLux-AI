@@ -1,7 +1,21 @@
-import { useState } from 'react';
-import CinematicFilm from '../film/CinematicFilm';
+import { lazy, Suspense, useState } from 'react';
 import AuthDock from '../film/AuthDock';
 import PublicScienceSections from '../film/PublicScienceSections';
+
+// The cinematic film (Three.js scenes) loads as its own bundle after the public
+// shell and authentication dock are rendered; the fallback keeps an accessible
+// labelled stage until the engine is ready or reports no-WebGL.
+const CinematicFilm = lazy(() => import('../film/CinematicFilm'));
+
+function FilmFallback() {
+  return (
+    <div
+      data-testid="cinematic-film"
+      className="absolute inset-0 bg-gradient-to-b from-[#04101f] via-[#030805] to-[#02060d]"
+      aria-label="Scientific film sequence loading"
+    />
+  );
+}
 
 /**
  * Public homepage (/login).
@@ -25,7 +39,9 @@ export default function LoginPage() {
         aria-label="Automatic scientific film: Earth, parcel, climate, crops and markets"
       >
         <div className="absolute inset-0">
-          <CinematicFilm />
+          <Suspense fallback={<FilmFallback />}>
+            <CinematicFilm />
+          </Suspense>
         </div>
         <AuthDock open={authOpen} onOpenChange={setAuthOpen} />
       </section>

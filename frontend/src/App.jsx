@@ -1,22 +1,34 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
-import ParcelPortfolio from './pages/ParcelPortfolio';
-import PastEventsScreen from './pages/PastEventsScreen';
-import ReforestationPlanScreen from './pages/ReforestationPlanScreen';
-import ResiliencePassportScreen from './pages/ResiliencePassportScreen';
-import PassportVerifyPage from './pages/PassportVerifyPage';
-import GuidesPage from './pages/GuidesPage';
-import SettingsPage from './pages/SettingsPage';
-import AboutPage from './pages/AboutPage';
-import Home from './pages/Home';
-import ParcelDetail from './pages/ParcelDetail';
-import Dashboard from './pages/Dashboard';
+import ErrorBoundary from './components/ErrorBoundary';
 import LoginPage from './pages/LoginPage';
-import ScienceExplorerPage from './pages/ScienceExplorerPage';
+import GuidesPage from './pages/GuidesPage';
+import AboutPage from './pages/AboutPage';
+import PassportVerifyPage from './pages/PassportVerifyPage';
 import { PrivacyPage, TermsPage } from './pages/LegalPages';
+
+// Protected and secondary routes are code-split so the public login shell stays
+// light; each bundle loads only when the visitor opens that route.
+const ParcelPortfolio = lazy(() => import('./pages/ParcelPortfolio'));
+const PastEventsScreen = lazy(() => import('./pages/PastEventsScreen'));
+const ReforestationPlanScreen = lazy(() => import('./pages/ReforestationPlanScreen'));
+const ResiliencePassportScreen = lazy(() => import('./pages/ResiliencePassportScreen'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const Home = lazy(() => import('./pages/Home'));
+const ParcelDetail = lazy(() => import('./pages/ParcelDetail'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const ScienceExplorerPage = lazy(() => import('./pages/ScienceExplorerPage'));
+
+function RouteFallback() {
+  return (
+    <div className="min-h-[50vh] flex items-center justify-center text-xs font-mono text-slate-400" role="status">
+      Loading workspace view…
+    </div>
+  );
+}
 
 function RequireAuth({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -92,7 +104,9 @@ function Shell({ mobileSidebarOpen, onOpenSidebar, onCloseSidebar }) {
         {isAuthenticated && <Topbar onOpenSidebar={onOpenSidebar} />}
 
         <main className={loginMode ? 'relative flex-1 flex flex-col' : 'flex-1 p-2 sm:p-4'}>
-          <Routes>
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/journey" element={<Navigate to="/login" replace />} />
@@ -120,7 +134,9 @@ function Shell({ mobileSidebarOpen, onOpenSidebar, onCloseSidebar }) {
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+            </Suspense>
+          </ErrorBoundary>
         </main>
 
         {isAuthenticated ? <AuthenticatedFooter /> : (!loginMode && <PublicFooter />)}
