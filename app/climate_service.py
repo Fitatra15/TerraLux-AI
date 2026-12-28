@@ -110,11 +110,20 @@ def fetch_nasa_power_daily(
     """Fetch observed NASA POWER daily Tmax/Tmin/rain/RH with D-4 safety lag and disk cache."""
     _validate_lat_lon(lat, lon)
     days = max(30, min(days, MAX_HISTORY_DAYS))
-    cache_dir = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    path = _cache_file(cache_dir, lat, lon, "power_daily")
+    if cache_dir:
+        cache_dir = Path(cache_dir)
+    else:
+        cache_dir = DEFAULT_CACHE_DIR
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        # Read-only container image (e.g. Render build layer) must not turn a
+        # missing cache into a 500; proceed memory-only with an honest status.
+        logger.warning("Climate cache directory unavailable (%s); using memory-only series.", exc)
+        cache_dir = None
+    path = _cache_file(cache_dir, lat, lon, "power_daily") if cache_dir is not None else None
 
-    if not force_refresh:
+    if path is not None and not force_refresh:
         cached = _read_cache(path, ttl_days)
         if cached is not None:
             cached["cache_hit"] = True
@@ -192,7 +201,8 @@ def fetch_nasa_power_daily(
         }
     )
     try:
-        path.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+        if path is not None:
+            path.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
     except OSError as exc:
         logger.warning("Could not write climate cache: %s", exc)
     return base

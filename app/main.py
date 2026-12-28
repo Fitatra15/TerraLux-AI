@@ -1820,39 +1820,55 @@ def parcel_climate_gdd(
     parcel = require_parcel_owner(id, current_user, db)
     from app import climate_service as cs
 
-    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=days)
     base = cs.DEFAULT_BASE_TEMP_C
     crop_name = None
-    if crop_id:
-        plant = db.query(Plant).filter(Plant.id == crop_id).first()
-        if plant:
-            base = plant.temp_min or base
-            crop_name = plant.name_en or plant.scientific_name or plant.name_fr
-    if series["data_status"] != "REAL":
+    try:
+        series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=days)
+        if crop_id:
+            plant = db.query(Plant).filter(Plant.id == crop_id).first()
+            if plant:
+                base = plant.temp_min or base
+                crop_name = plant.name_en or plant.scientific_name or plant.name_fr
+        if series["data_status"] != "REAL":
+            return {
+                "data_status": "UNAVAILABLE",
+                "crop": crop_name,
+                "base_temp_c": base,
+                "gdd": None,
+                "message": series.get("error") or "NASA POWER observed series unavailable.",
+                "provenance": cs.climate_provenance(
+                    DataStatus.UNAVAILABLE,
+                    "gdd_simple_base_method",
+                    "No observed thermal series available.",
+                    ["GDD requires observed Tmax/Tmin; no forecast extrapolation used."],
+                ),
+            }
+        gdd = cs.gdd_series(series["daily"], base)
+        gdd["crop"] = crop_name
+        gdd["data_status"] = "REAL"
+        gdd["days_observed"] = series["days_observed"]
+        gdd["provenance"] = cs.climate_provenance(
+            DataStatus.REAL,
+            "gdd_simple_base_method",
+            "Grid-cell average; local frost pockets and irrigation modify actual thermal accumulation.",
+            ["GDD advisory only; phenology calendars remain crop-specific and locally validated."],
+        )
+        return gdd
+    except Exception:
+        logger.exception("GDD series preparation failed for parcel %s", id)
         return {
             "data_status": "UNAVAILABLE",
             "crop": crop_name,
             "base_temp_c": base,
             "gdd": None,
-            "message": series.get("error") or "NASA POWER observed series unavailable.",
+            "message": "Observed GDD series could not be prepared in this runtime; no estimate was substituted.",
             "provenance": cs.climate_provenance(
                 DataStatus.UNAVAILABLE,
                 "gdd_simple_base_method",
-                "No observed thermal series available.",
+                "Runtime/provider failure recorded honestly.",
                 ["GDD requires observed Tmax/Tmin; no forecast extrapolation used."],
             ),
         }
-    gdd = cs.gdd_series(series["daily"], base)
-    gdd["crop"] = crop_name
-    gdd["data_status"] = "REAL"
-    gdd["days_observed"] = series["days_observed"]
-    gdd["provenance"] = cs.climate_provenance(
-        DataStatus.REAL,
-        "gdd_simple_base_method",
-        "Grid-cell average; local frost pockets and irrigation modify actual thermal accumulation.",
-        ["GDD advisory only; phenology calendars remain crop-specific and locally validated."],
-    )
-    return gdd
 
 
 @router.get("/parcels/{id}/climate/water-balance", tags=["Climate"])
@@ -1866,28 +1882,42 @@ def parcel_climate_water_balance(
     parcel = require_parcel_owner(id, current_user, db)
     from app import climate_service as cs
 
-    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=days)
-    if series["data_status"] != "REAL":
+    try:
+        series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=days)
+        if series["data_status"] != "REAL":
+            return {
+                "data_status": "UNAVAILABLE",
+                "water_balance": None,
+                "message": series.get("error") or "Observed rainfall/ET series unavailable.",
+                "provenance": cs.climate_provenance(
+                    DataStatus.UNAVAILABLE,
+                    "hargreaves_et0_bucket_balance",
+                    "No observed water-balance input series available.",
+                    ["Bucket model assumes a uniform root zone; soil layering and mulch change actual retention."],
+                ),
+            }
+        balance = cs.water_balance_series(series["daily"], parcel.latitude)
+        balance["data_status"] = "REAL"
+        balance["provenance"] = cs.climate_provenance(
+            DataStatus.REAL,
+            "hargreaves_et0_bucket_balance",
+            "Reference ET0 (not crop evapotranspiration); soil water holding capacity is a parameter.",
+            ["No irrigation schedule generated; economic irrigation decisions require soil moisture sensors."],
+        )
+        return balance
+    except Exception:
+        logger.exception("Water balance preparation failed for parcel %s", id)
         return {
             "data_status": "UNAVAILABLE",
             "water_balance": None,
-            "message": series.get("error") or "Observed rainfall/ET series unavailable.",
+            "message": "Observed water-balance series could not be prepared in this runtime; no estimate was substituted.",
             "provenance": cs.climate_provenance(
                 DataStatus.UNAVAILABLE,
                 "hargreaves_et0_bucket_balance",
-                "No observed water-balance input series available.",
+                "Runtime/provider failure recorded honestly.",
                 ["Bucket model assumes a uniform root zone; soil layering and mulch change actual retention."],
             ),
         }
-    balance = cs.water_balance_series(series["daily"], parcel.latitude)
-    balance["data_status"] = "REAL"
-    balance["provenance"] = cs.climate_provenance(
-        DataStatus.REAL,
-        "hargreaves_et0_bucket_balance",
-        "Reference ET0 (not crop evapotranspiration); soil water holding capacity is a parameter.",
-        ["No irrigation schedule generated; economic irrigation decisions require soil moisture sensors."],
-    )
-    return balance
 
 
 @router.get("/parcels/{id}/climate/anomalies", tags=["Climate"])
@@ -1901,15 +1931,28 @@ def parcel_climate_anomalies(
     parcel = require_parcel_owner(id, current_user, db)
     from app import climate_service as cs
 
-    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=365)
-    anomalies = cs.recent_anomalies(series.get("daily", []), recent_days=recent_days)
-    anomalies["provenance"] = cs.climate_provenance(
-        DataStatus.REAL if anomalies["status"] == "REAL" else DataStatus.UNAVAILABLE,
-        "recent_vs_record_zscore",
-        "One-year record only; long-term climatological normals (30 yr) not yet wired.",
-        ["Z-score flags short-term departure, not a climate trend attribution."],
-    )
-    return anomalies
+    try:
+        series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=365)
+        anomalies = cs.recent_anomalies(series.get("daily", []), recent_days=recent_days)
+        anomalies["provenance"] = cs.climate_provenance(
+            DataStatus.REAL if anomalies["status"] == "REAL" else DataStatus.UNAVAILABLE,
+            "recent_vs_record_zscore",
+            "One-year record only; long-term climatological normals (30 yr) not yet wired.",
+            ["Z-score flags short-term departure, not a climate trend attribution."],
+        )
+        return anomalies
+    except Exception:
+        logger.exception("Climate anomalies failed for parcel %s", id)
+        return {
+            "status": DataStatus.UNAVAILABLE.value,
+            "reason": "Observed anomaly series could not be prepared in this runtime.",
+            "provenance": cs.climate_provenance(
+                DataStatus.UNAVAILABLE,
+                "recent_vs_record_zscore",
+                "Runtime/provider failure recorded honestly.",
+                ["Z-score flags short-term departure, not a climate trend attribution."],
+            ),
+        }
 
 
 @router.get("/parcels/{id}/climate/alerts", tags=["Climate"])
@@ -1924,21 +1967,35 @@ def parcel_climate_alerts(
     from app import climate_service as cs
     from app.realtime_weather import get_near_realtime_cyclone_threats
 
-    series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=365)
-    base = cs.DEFAULT_BASE_TEMP_C
-    if crop_id:
-        plant = db.query(Plant).filter(Plant.id == crop_id).first()
-        if plant and plant.temp_min:
-            base = plant.temp_min
-    threats = get_near_realtime_cyclone_threats(parcel.latitude, parcel.longitude)
-    result = cs.climate_alerts(series.get("daily", []), base_temp_c=base, cyclone_threats=threats)
-    result["provenance"] = cs.climate_provenance(
-        DataStatus.REAL if result["status"] == "REAL" else DataStatus.UNAVAILABLE,
-        "rule_based_observed_alerts",
-        "Rules are advisory thresholds; field scouting validates actual stress.",
-        ["Cyclone feed is proximity-based; track advisories from national meteorological services for decisions."],
-    )
-    return result
+    try:
+        series = cs.fetch_nasa_power_daily(parcel.latitude, parcel.longitude, days=365)
+        base = cs.DEFAULT_BASE_TEMP_C
+        if crop_id:
+            plant = db.query(Plant).filter(Plant.id == crop_id).first()
+            if plant and plant.temp_min:
+                base = plant.temp_min
+        threats = get_near_realtime_cyclone_threats(parcel.latitude, parcel.longitude)
+        result = cs.climate_alerts(series.get("daily", []), base_temp_c=base, cyclone_threats=threats)
+        result["provenance"] = cs.climate_provenance(
+            DataStatus.REAL if result["status"] == "REAL" else DataStatus.UNAVAILABLE,
+            "rule_based_observed_alerts",
+            "Rules are advisory thresholds; field scouting validates actual stress.",
+            ["Cyclone feed is proximity-based; track advisories from national meteorological services for decisions."],
+        )
+        return result
+    except Exception:
+        logger.exception("Climate alerts failed for parcel %s", id)
+        return {
+            "status": DataStatus.UNAVAILABLE.value,
+            "alerts": [],
+            "reason": "Observed alert series could not be prepared in this runtime.",
+            "provenance": cs.climate_provenance(
+                DataStatus.UNAVAILABLE,
+                "rule_based_observed_alerts",
+                "Runtime/provider failure recorded honestly.",
+                ["Cyclone feed is proximity-based; advisories remain proximity indicators."],
+            ),
+        }
 
 
 # -------------------------------------------------------------
