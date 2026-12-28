@@ -8,8 +8,8 @@ mockup, force push, history rewrite, or destructive database operation was perfo
 
 | Item | Value |
 |------|-------|
-| Local final HEAD (code + reports, verified locally) | `9bdddbe9d4986bb2e22809cc141bd697c9e3f814` |
-| Completion-code HEAD before documentation commits | `037f40b5a27b0293b5e41e7cb1891421eeb9ee64` |
+| Application code HEAD (behavioral revision to compare against Render) | `037f40b5a27b0293b5e41e7cb1891421eeb9ee64` |
+| Documentation commits | Follow `git log --oneline 4236921..HEAD` after the push; they add reports/checklists/evidence only |
 | Parent baseline | `42369212a2d44e4c207d7a44e0498fb3d95dc7f5` |
 | Production URL | `https://terralux-ai.onrender.com/` |
 | Production deployed revision (measured from `/api/health`) | `42369212a2d44e4c207d7a44e0498fb3d95dc7f5` |
@@ -226,8 +226,9 @@ Full checklist: `docs/DEMO_CHECKLIST.md`. Short path:
 1. Configure a valid GitHub credential (PAT with `repo` scope) in the deployment
    environment and run `git push origin main` (fast-forward; current branch is already
    ahead of the remote by the seven linear commits).
-2. Allow Render's build to finish; compare `GET /api/health` revision to
-   `9bdddbe9d4986bb2e22809cc141bd697c9e3f814` (application code state `037f40b`).
+2. Allow Render's build to finish; compare `GET /api/health` revision against the
+   application code HEAD `037f40b5a27b0293b5e41e7cb1891421eeb9ee64`; the latest
+   documentation commit carries only this report and checklist files.
 3. Re-run the browser matrix from `docs/DEMO_CHECKLIST.md` on the deployed URL,
    including a real WebGL GPU device and a mobile viewport.
 4. In a planned follow-up: migrate `react-router-dom` to v7, provision persistent
