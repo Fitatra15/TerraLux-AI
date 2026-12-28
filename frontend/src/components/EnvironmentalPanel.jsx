@@ -70,7 +70,15 @@ export default function EnvironmentalPanel({ parcelId }) {
             <>
               <div>Latest NDVI: <strong>{cover.latest.ndvi_mean}</strong></div>
               <div className="text-gray-500">Scene {cover.latest.scene_id}</div>
-              <div className="text-gray-600">{cover.cover_class}</div>
+              {cover.latest.acquired_at && (
+                <div className="text-gray-500">
+                  Observed {cover.latest.acquired_at.slice(0, 10)} · {cover.latest.quality_status}
+                </div>
+              )}
+              <div className="text-gray-600">
+                {cover.cover_class}{' '}
+                <span className="text-[10px] text-gray-400">(NDVI threshold rule, ESTIMATED)</span>
+              </div>
             </>
           ) : (
             <p className="text-gray-500">No REAL NDVI acquisition persisted; baseline withheld.</p>
@@ -120,6 +128,23 @@ export default function EnvironmentalPanel({ parcelId }) {
         <Info className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
         <span>{biomass.disclaimer}</span>
       </div>
+
+      {Array.isArray(dossier.provenance) && dossier.provenance.length > 0 && (
+        <div className="border-t border-gray-100 pt-2 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+            Provenance ledger (component · status · source)
+          </div>
+          {dossier.provenance.map((p, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2 text-[10px] text-gray-600">
+              <span className="font-mono font-semibold text-gray-700">{p.component}</span>
+              <span className="font-mono uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
+                {p.data_status}
+              </span>
+              <span className="text-gray-500">{p.source}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

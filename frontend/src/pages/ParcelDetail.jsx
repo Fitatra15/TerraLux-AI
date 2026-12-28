@@ -93,9 +93,11 @@ export default function ParcelDetail() {
         setGeometryInfo(null);
       }
 
-      // 2. Recommendations
+      // 2. Recommendations (attach the rule-engine provenance envelope to the list)
       const recData = await cachedGet(`/parcels/${id}/recommendation`);
-      setRecommendations(recData.top3);
+      const recList = Array.isArray(recData?.top3) ? recData.top3 : [];
+      recList.provenance = recData?.provenance || null;
+      setRecommendations(recList);
 
       // 3. Economics & Market Risk
       try {
@@ -316,7 +318,12 @@ export default function ParcelDetail() {
                   </div>
                 </div>
 
-                <div className="text-right">
+                <div className="text-right flex flex-col items-end gap-1.5">
+                  <ProvenanceBadge
+                    provenance={soil.provenance}
+                    status={soil.provenance?.status || 'ESTIMATED'}
+                    theme="light"
+                  />
                   <div className="flex items-baseline gap-1 justify-end">
                     <span className="text-3xl font-black text-forest font-mono">
                       {soil.richness_index}
@@ -396,6 +403,11 @@ export default function ParcelDetail() {
                   <span className="text-xs font-semibold px-3 py-1 bg-sand/60 text-forest rounded-xl border border-sand-dark/20">
                     Surface Area: {economics.area_ha} ha
                   </span>
+                  <ProvenanceBadge
+                    provenance={economics.provenance}
+                    status={economics.provenance?.status || 'ESTIMATED'}
+                    theme="light"
+                  />
                 </div>
               </div>
 
@@ -454,6 +466,7 @@ export default function ParcelDetail() {
                                 ? `${item.market_quote.live_quote.price} ${item.market_quote.live_quote.currency}/t`
                                 : `${item.price_eur_t} €/t band`}
                               <ProvenanceBadge
+                                provenance={item.provenance || economics.provenance}
                                 status={item.market_quote?.live_quote ? 'REAL' : 'ESTIMATED'}
                                 theme="light"
                               />
@@ -493,7 +506,18 @@ export default function ParcelDetail() {
                 </h2>
                 <p className="text-xs text-gray-500">Agro-climatic Scoring & Radical Explainability (FAO ECOCROP)</p>
               </div>
-              <span className="text-[11px] font-mono text-gray-400">rules-v1</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <ProvenanceBadge
+                  provenance={recommendations?.provenance}
+                  status={recommendations?.provenance?.status || 'ESTIMATED'}
+                  theme="light"
+                />
+                {recommendations?.provenance?.model_or_method_version && (
+                  <span className="text-[11px] font-mono text-gray-400">
+                    {recommendations.provenance.model_or_method_version}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="space-y-4">
@@ -686,6 +710,15 @@ export default function ParcelDetail() {
                 theme="light"
               />
             </div>
+
+            {weather && weather.data_mode !== 'live' && !weather.current && (
+              <p className="text-[11px] leading-relaxed text-slate-600 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-2.5">
+                Live weather feed is currently unavailable{weather.fetched_at ? ` (checked ${weather.fetched_at})` : ''};
+                no temperature, rainfall, humidity or wind values were assumed or filled from memory.
+                {weather.source ? ` Source reported upstream: ${weather.source}.` : ''}
+                The NASA POWER climatology reference below remains the available historical baseline.
+              </p>
+            )}
 
             {weather?.current && (
               <div className="grid grid-cols-2 gap-2 text-xs">

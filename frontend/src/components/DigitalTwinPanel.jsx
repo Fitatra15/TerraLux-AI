@@ -271,9 +271,10 @@ export default function DigitalTwinPanel({ parcelId }) {
           </h4>
           <ul className="text-[11px] space-y-1">
             {detail.assumptions?.map((a) => (
-              <li key={a.key} className="flex flex-wrap gap-2">
+              <li key={a.key} className="flex flex-wrap gap-2 items-center">
                 <span className="font-medium w-56">{a.label}</span>
                 <span className="text-gray-500">{String(a.value)} {a.unit}</span>
+                {a.source && <span className="text-[10px] text-gray-400">· {a.source}</span>}
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                     a.data_status === 'REAL'
