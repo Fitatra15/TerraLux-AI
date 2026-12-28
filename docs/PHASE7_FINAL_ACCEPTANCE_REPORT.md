@@ -1,6 +1,6 @@
 # TerraLux-AI — Final Acceptance Report (Phase 7)
 
-Date: 2026-12-28 (UTC+3). Scope: the seven-phase completion directive on the existing
+Date: 2026-12-29 (UTC+3). Scope: the seven-phase completion directive on the existing
 repository `https://github.com/Fitatra15/TerraLux-AI.git`. No separate application,
 mockup, force push, history rewrite, or destructive database operation was performed.
 
@@ -8,31 +8,31 @@ mockup, force push, history rewrite, or destructive database operation was perfo
 
 | Item | Value |
 |------|-------|
-| Application code HEAD (behavioral revision to compare against Render) | `037f40b5a27b0293b5e41e7cb1891421eeb9ee64` |
-| Documentation commits | Follow `git log --oneline 4236921..HEAD` after the push; they add reports/checklists/evidence only |
+| Application code HEAD deployed to Render | `02c0cdd03e8799109139650f37a684a2c73835b0` |
+| Earlier completion-code HEAD (Phases 1–7) | `037f40b5a27b0293b5e41e7cb1891421eeb9ee64` |
 | Parent baseline | `42369212a2d44e4c207d7a44e0498fb3d95dc7f5` |
 | Production URL | `https://terralux-ai.onrender.com/` |
-| Production deployed revision (measured from `/api/health`) | `42369212a2d44e4c207d7a44e0498fb3d95dc7f5` |
+| Production deployed revision (measured from `/api/health`) | `02c0cdd03e8799109139650f37a684a2c73835b0` — matches code HEAD |
 | Render service | `terralux-ai`, free plan, frankfurt, health check `/api/health`; `GET /api/health` → HTTP 200 |
-| Commit series (fast-forward, linear) | `4e70167` → `ab777f9` → `74ac64b` → `ef9799e` → `686f2d6` → `99f085a` → `037f40b` |
+| Push method | Fast-forward `git push origin main` over HTTPS Basic auth; remote advanced `4236921 → 469c452 → 02c0cdd`; no force push |
 
-**Deployment status (NOT VERIFIED / blocked):** all seven commits exist locally on
-`main`, but `git push origin main` fails in this environment (`fatal: could not read
-Username for 'https://github.com'`; the supplied `GITHUB_TOKEN` previously returned
-HTTP 401 on `api.github.com/user`). Render builds from GitHub, so the deployed site
-remains at baseline `4236921`. No force push or history rewrite was used. The remaining
-operator step is one valid repository-credential push followed by Render's automatic
-build; the Dockerfile and `render.yaml` are unchanged.
+**Deployment status (VERIFIED):** the completion commits were pushed with a valid PAT and
+Render rebuilt successfully; `/api/health` on production reports revision
+`02c0cdd…` and the HTML references the new code-split bundle `index-BNq9Cjvz.js`.
+The Dockerfile and `render.yaml` were unchanged; Render's automatic build consumed the
+pushed `main` history. Remaining non-code operational items (persistent disk, dependency
+migration, external provider keys) are listed in Section 6.
 
 ## 2. Automated test results
 
 ### Backend (`python -m pytest -q`, Python 3.12.11, repo venv)
 
-- **301 passed, 2 skipped** in 272.36 s (baseline was also 301 passed / 2 skipped; no
-  regressions). Skips are pre-existing environment-dependent tests.
+- **306 passed, 2 skipped** in 208.32 s (baseline 301 passed / 2 skipped; +5 Phase-7
+  climate-resilience tests: provider/cache/runtime failure → honest 200 UNAVAILABLE
+  envelope, no 500). Skips are pre-existing environment-dependent tests.
 - `pip check`: no broken requirements (75 packages).
 - Production build path: `Dockerfile` two-stage (node:20-slim builds `frontend/dist`;
-  python:3.10-slim runtime); local `npm run build` succeeds and is served by uvicorn.
+  python:3.10-slim runtime); `npm run build` succeeds and Render serves the built dist.
 
 ### Frontend (`npx vitest run`, Node 22.24.0)
 
@@ -105,66 +105,73 @@ the warning in the build log reflects that one lazy chunk, not the entry bundle.
   film chip reports "Automatic sequence enabled · 10 beats · no playback controls".
   There are no play/pause/next/previous/speed/manual-scene controls (test-enforced).
 
-### Production (`https://terralux-ai.onrender.com`, revision `4236921`)
+### Production (`https://terralux-ai.onrender.com`, revision `02c0cdd…`)
 
 - `/`, `/login`, `/about`, `/privacy`, `/terms` → HTTP 200; `/api/health` 200 with
-  baseline revision; `/api/journey/film` 200 with 10 scenes, `auto_presentation: true`,
-  `visitor_controls: false`; browser console empty; 0 failed requests over 77 calls.
-- Production weather endpoint currently returns `data_mode: degraded`,
-  status `UNAVAILABLE` with a timestamp — the honest degraded path when Render egress
-  cannot reach Open-Meteo.
-- Because production is the baseline commit, the Phase 2 science section, Phase 3
-  visual upgrades, Phase 4 provenance badges and Phase 5/6 reliability code are **not
-  visible on the deployed site yet**; they are verified only against the local build.
-  Evidence screenshots: `docs/evidence/phase6_desktop_hero.png`,
-  `phase6_desktop_science.png`, `phase7_production_hero.png`.
+  revision `02c0cdd03e8799109139650f37a684a2c73835b0`; `/api/journey/film` 200 with 10
+  scenes, `auto_presentation: true`, `visitor_controls: false`.
+- Deployed browser pass: film + auth dock present, pipeline = 6 nodes, domains = 4,
+  all four provenance badges present; **68 requests, 0 failures, console empty**;
+  `/dashboard`, `/science`, `/passport`, `/settings` redirect to `/login` without a token.
+- Authenticated production API workflow (throwaway private account): register 201 →
+  login 200 → parcel 201 → soil 200 → recommendation 200 top-3=3 →
+  GDD 200 REAL → water balance 200 REAL → anomalies 200 REAL → alerts 200 REAL;
+  twin scenario 200 SIMULATED with 11 assumptions; EO observations count 0 without
+  CDSE credentials; weather card falls back to degraded UNAVAILABLE when egress fails.
+- Reliability hotfix `02c0cdd`: GDD, water balance, anomalies and alerts now return a
+  200 UNAVAILABLE envelope on provider/cache/runtime failure instead of HTTP 500, and
+  the climate cache degrades to memory-only when the container cache directory is not
+  writable. Five new backend tests cover both behaviors.
+- Evidence screenshots: `docs/evidence/final_desktop_hero.png`,
+  `final_desktop_science.png`, `deployed_hero.png`, `deployed_science_section.png`,
+  plus Phase-1–6 local evidence under the same directory.
 
 ### Verdict by claim
 
 **VERIFIED**
 
-- Backend suite 301 passed / 2 skipped; frontend suite 54 passed / 13 files; production
+- Backend suite 306 passed / 2 skipped; frontend suite 54 passed / 13 files; production
   frontend build succeeds.
+- Production deployment: pushed fast-forward to GitHub `main`; Render serves revision
+  `02c0cdd…`; `/api/health`, bundle name, film API, guards and public pages match.
 - Public film API automatic (10 beats, no visitor controls); public `/login` shell,
-  auth dock, six-step pipeline and four-domain section on the local build.
+  auth dock, six-step pipeline and four-domain section present in the deployed browser.
 - Auth guards redirect unauthenticated protected routes to `/login`; authenticated
-  parcel, soil, recommendation, economics, GDD, water, disease, event and twin-scenario
-  API flows return 200 with correct status labels.
+  production parcel, soil, recommendation, GDD, water, anomalies, alerts and twin-scenario
+  calls return 200 with correct status labels.
+- Climate failure path: 200 UNAVAILABLE envelope (never 500) with resilience tests.
 - Provenance labels and source/method/limitation fields present in scientific panels;
   compliance strings removed (unit tests green).
-- Linear fast-forward local history; no force push/rewrite; no destructive DB operation.
+- Linear fast-forward history; no force push/rewrite; no destructive DB operation.
 - Application error boundary with English recovery UI and tests.
-- Code-split production build with documented bundle sizes; local desktop browser
-  console clean and zero failed requests.
+- Code-split production build with documented bundle sizes; deployed browser console
+  clean and zero failed requests.
 
 **PARTIALLY VERIFIED**
 
-- Production deployment: site is live and healthy at baseline, but the seven
-  completion commits are not deployed because Git credentials are invalid in this
-  environment; Render auto-build must be triggered after a valid push.
 - 3D visual quality: Three.js scenes improved (instanced crop canopies, weather
   curtain/mist, harvest stubble/dust, growth smoothing, textured soil, lightweight
-  mobile profile) and unit-tested; true WebGL rendering could not be screenshot in this
-  host (WebGL unavailable), so photoreal quality on a GPU device remains PARTIAL.
+  mobile profile) and unit-tested; this browser host reports WebGL unavailable, so
+  photoreal GPU rendering should be re-confirmed on a WebGL-enabled device.
 - Responsive design: breakpoints and mobile lightweight profile implemented; the host
   browser tool could not emulate a 360–414 px viewport (CDP device-metrics override
-  rejected), so narrow-layout visual evidence is PARTIAL.
-- Persistence: SQLite writes verified locally; on the free Render tier the database and
-  upload directory are ephemeral (no persistent disk), so production record durability
-  is PARTIAL pending a managed Postgres/object-storage configuration.
+  rejected), so narrow-layout visual evidence should be re-captured on a phone viewport.
+- Persistence: SQLite writes verified locally and in the production instance during the
+  demo pass; on the free Render tier the database and upload directory are ephemeral (no
+  persistent disk), so record durability across redeploys is PARTIAL pending managed
+  Postgres/object storage.
 
 **NOT VERIFIED / BLOCKED**
 
-- Deployment of completion commits to Render and equality between production SHA and
-  `037f40b` (credential blocker; see Section 1).
 - Sentinel-2 / CDSE live raster acquisition (no credentials configured); EO list
   remains empty by design rather than fabricated.
 - ONNX leaf-disease diagnosis model (model file not packaged); relevant panel uses the
   honest degraded path.
 - Live market price feed (unauthenticated `/market/prices` 401 by design; no provider
   key configured); economics figures remain ESTIMATED.
-- External live climate providers from Render egress (observed `UNAVAILABLE` for
-  Open-Meteo during this audit); local runtime can reach them and labels REAL.
+- External live feeds that depend on egress or keys: Open-Meteo degraded UNAVAILABLE was
+  observed during parts of the audit; the UI labels the outage honestly instead of
+  inventing values.
 - Resolved frontend dependency CVEs (react-router 6.x advisories require a breaking v7
   migration not performed here).
 
@@ -205,8 +212,8 @@ the warning in the build log reflects that one lazy chunk, not the entry bundle.
 
 Full checklist: `docs/DEMO_CHECKLIST.md`. Short path:
 
-1. Open the production URL (after the operator push, the new UI appears); wait for the
-   health-cold start; `/login` shows the automatic film; scroll to the six-step
+1. Open `https://terralux-ai.onrender.com/login`; wait for the free-tier cold start if
+   the instance sleeps; the automatic film starts; scroll to the six-step
    Observe→Understand→Predict→Decide→Evaluate→Learn section and four domain cards.
 2. Register a private account (no shared demo credentials are issued); Sign in.
 3. Create a parcel with documented coordinates (e.g. lat `-12.2794`, lng `49.2914`,
@@ -221,16 +228,15 @@ Full checklist: `docs/DEMO_CHECKLIST.md`. Short path:
 6. Confirm there are no film playback controls, no certification seals, and that
    logout clears the session and protected routes redirect to `/login`.
 
-## 8. Operator actions required to finish the production release
+## 8. Remaining operator follow-ups (release core complete)
 
-1. Configure a valid GitHub credential (PAT with `repo` scope) in the deployment
-   environment and run `git push origin main` (fast-forward; current branch is already
-   ahead of the remote by the seven linear commits).
-2. Allow Render's build to finish; compare `GET /api/health` revision against the
-   application code HEAD `037f40b5a27b0293b5e41e7cb1891421eeb9ee64`; the latest
-   documentation commit carries only this report and checklist files.
-3. Re-run the browser matrix from `docs/DEMO_CHECKLIST.md` on the deployed URL,
-   including a real WebGL GPU device and a mobile viewport.
-4. In a planned follow-up: migrate `react-router-dom` to v7, provision persistent
-   Postgres/object storage, add CDSE and pricing credentials if policy permits, and
-   package the ONNX disease model.
+1. Deployment is complete: remote `main` = `02c0cdd…` and Render `/api/health` reports
+   the same revision; no further push action is required for the current build.
+2. Re-run the visual matrix from `docs/DEMO_CHECKLIST.md` on a WebGL-enabled GPU device
+   and a 360–414 px mobile viewport; this host could not provide either environment.
+3. Planned non-breaking follow-ups: migrate `react-router-dom` to v7 (audit findings),
+   provision persistent Postgres (`DATABASE_URL` already supported) and object storage
+   (inactive S3 backend), add CDSE Sentinel-2 and pricing credentials if policy permits,
+   and package the ONNX disease model.
+4. After any dependency migration, repeat `python -m pytest -q`, `npx vitest run`,
+   `npm run build`, and the production browser checklist before the next release tag.
