@@ -33,27 +33,29 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let alive = true;
     const fetchDashboard = async () => {
       try {
         const statsData = await cachedGet('/stats/overview');
-        setStats(statsData);
+        if (alive) setStats(statsData);
 
         try {
           const sumRes = await apiClient.get('/dashboard/dynamic-summary');
-          setDynamicSummary(sumRes.data);
+          if (alive) setDynamicSummary(sumRes.data);
         } catch (e) {
-          console.warn("Could not fetch dynamic summary:", e);
+          if (alive) console.warn("Could not fetch dynamic summary:", e);
         }
 
         const zonesData = await cachedGet('/reforestation/zones');
-        setZones(zonesData);
+        if (alive) setZones(zonesData);
       } catch (err) {
-        console.error(err);
+        if (alive) console.error(err);
       } finally {
-        setLoading(false);
+        if (alive) setLoading(false);
       }
     };
     fetchDashboard();
+    return () => { alive = false; };
   }, []);
 
   const handleExportCSV = () => {

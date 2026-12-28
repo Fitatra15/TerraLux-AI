@@ -3,9 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker } from 'react-leaflet';
 import L from 'leaflet';
 import { useTranslation } from 'react-i18next';
-import { 
-  Plus, ShieldCheck, Sparkles, MapPin, ArrowUpRight, 
-  Leaf, Award, Eye, FileText, ChevronRight, Activity, Globe, Satellite, Trash2
+import {
+  Plus, ShieldCheck, Sparkles, MapPin, ArrowUpRight,
+  Leaf, Award, Eye, FileText, ChevronRight, Activity, Globe, Satellite, Trash2, BookOpen
 } from 'lucide-react';
 import { cachedGet, apiClient } from '../api/client';
 import RadialProgress from '../components/RadialProgress';

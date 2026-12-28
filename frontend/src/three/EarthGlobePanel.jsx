@@ -28,6 +28,8 @@ export default function EarthGlobePanel({ className = '' }) {
   const [layers, setLayers] = useState({ climate: true, soil: true, eo: false, market: false });
   const [prefs, setPrefs] = useState(getMotionPrefs());
   const prefsRef = useRef(prefs);
+  let earthSystem = null;
+  let starfield = null;
 
   useEffect(() => subscribeMotionPrefs(setPrefs), []);
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
@@ -43,37 +45,44 @@ export default function EarthGlobePanel({ className = '' }) {
   }, []);
 
   useEffect(() => {
-    if (!selected) { setDetail(null); return; }
+    if (!selected) { setDetail(null); return undefined; }
+    let cancelled = false;
     Promise.allSettled([
       apiClient.get(`/parcels/${selected.id}`),
       apiClient.get(`/parcels/${selected.id}/recommendation`).catch(() => null),
     ]).then(([pRec, recRec]) => {
+      if (cancelled) return;
       setDetail({
         parcel: pRec.status === 'fulfilled' ? pRec.value.data : selected,
         recommendation: recRec && recRec.status === 'fulfilled' ? recRec.value.data : null,
       });
     });
+    return () => { cancelled = true; };
   }, [selected]);
 
   useEffect(() => {
-    let cleaned = false;
     if (!webGLAvailable()) { setFailed(true); return undefined; }
-    let renderer;
-    let earthSystem;
-    let starfield;
+    let cancelled = false;
+    let detach = null;
 
     loadThree().then(async (THREE) => {
-      if (cleaned || !mountRef.current) return;
+      if (cancelled || !mountRef.current) return;
       const mount = mountRef.current;
-      const controlsModule = await import('three/examples/jsm/controls/OrbitControls.js');
-      if (cleaned) return;
+      let controlsModule;
+      try {
+        controlsModule = await import('three/examples/jsm/controls/OrbitControls.js');
+      } catch {
+        if (!cancelled) setFailed(true);
+        return;
+      }
+      if (cancelled || mountRef.current !== mount) return;
       const { OrbitControls } = controlsModule;
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x031019);
       const camera = new THREE.PerspectiveCamera(45, mount.clientWidth / mount.clientHeight, 0.1, 200);
       camera.position.set(0, 2.4, 6.4);
 
-      renderer = new THREE.WebGLRenderer({ antialias: !prefs.lightweight, powerPreference: 'low-power' });
+      const renderer = new THREE.WebGLRenderer({ antialias: !prefs.lightweight, powerPreference: 'low-power' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, prefs.lightweight ? 1 : 1.7));
       renderer.setSize(mount.clientWidth, mount.clientHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -105,6 +114,7 @@ export default function EarthGlobePanel({ className = '' }) {
       const raycaster = new THREE.Raycaster();
       const pointer = new THREE.Vector2();
       const onClick = (event) => {
+        if (cancelled) return;
         const rect = renderer.domElement.getBoundingClientRect();
         pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -113,12 +123,12 @@ export default function EarthGlobePanel({ className = '' }) {
         if (hits.length) {
           const parcelId = hits[0].object.userData.parcelId;
           const found = parcels.find((p) => p.id === parcelId);
-          if (found) setSelected(found);
+          if (found && !cancelled) setSelected(found);
         }
       };
       renderer.domElement.addEventListener('click', onClick);
 
-      let rafId;
+      let rafId = 0;
       const animate = () => {
         rafId = requestAnimationFrame(animate);
         controls.autoRotate = motionActive(prefsRef.current);
@@ -128,6 +138,7 @@ export default function EarthGlobePanel({ className = '' }) {
       animate();
 
       const resize = () => {
+        if (cancelled || !renderer.domElement.isConnected) return;
         camera.aspect = mount.clientWidth / mount.clientHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -135,7 +146,11 @@ export default function EarthGlobePanel({ className = '' }) {
       const observer = new ResizeObserver(resize);
       observer.observe(mount);
 
-      renderer.__cleanup = () => {
+      // Idempotent disposal: guards against duplicate removeChild and a stale
+      // renderer reference when StrictMode remounts or the parcel list arrives.
+      const cleanup = () => {
+        if (renderer.__disposed) return;
+        renderer.__disposed = true;
         observer.disconnect();
         cancelAnimationFrame(rafId);
         renderer.domElement.removeEventListener('click', onClick);
@@ -144,29 +159,40 @@ export default function EarthGlobePanel({ className = '' }) {
         disposeEarthObject(earthSystem.group);
         disposeEarthObject(starfield.group);
         renderer.dispose();
+        const el = renderer.domElement;
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (markerRef.current === markerGroup) {
+          markerGroup.__stale = true;
+          markerRef.current = null;
+        }
       };
-    }).catch(() => setFailed(true));
+      renderer.__cleanup = cleanup;
+      detach = cleanup;
+    }).catch(() => { if (!cancelled) setFailed(true); });
 
     return () => {
-      cleaned = true;
-      if (rendererRef.current?.__cleanup) rendererRef.current.__cleanup();
-      if (rendererRef.current?.domElement?.parentNode === mountRef.current) {
-        mountRef.current.removeChild(rendererRef.current.domElement);
-      }
+      cancelled = true;
+      if (detach) detach();
+      else if (rendererRef.current?.__cleanup) rendererRef.current.__cleanup();
       rendererRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.lightweight, parcels.length]);
+  }, [prefs.lightweight]);
 
-  // Rebuild marker meshes when parcels/layers change.
+  // Rebuild marker meshes when parcels/layers change; the scene itself is not rebuilt.
   useEffect(() => {
-    if (failed || !markerRef.current || !parcels.length) return undefined;
-    let THREE;
-    loadThree().then((mod) => {
-      THREE = mod;
+    if (failed || !parcels.length || !markerRef.current) return undefined;
+    let cancelled = false;
+    loadThree().then((THREE) => {
+      if (cancelled || !markerRef.current) return;
       const group = markerRef.current;
+      if (group.__stale) return;
+      group.children.slice().forEach((c) => {
+        c.geometry?.dispose();
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        mats.forEach((m) => m?.dispose?.());
+      });
       group.clear();
-      Object.values(group.children).forEach((c) => { c.geometry?.dispose(); c.material?.dispose(); });
       const activeLayers = Object.keys(layers).filter((k) => layers[k]);
       parcels.forEach((parcel) => {
         const lat = Number(parcel.latitude);
@@ -183,8 +209,8 @@ export default function EarthGlobePanel({ className = '' }) {
           group.add(marker);
         });
       });
-    });
-    return () => { /* meshes disposed on scene rebuild */ };
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
   }, [parcels, layers, failed]);
 
   const toggleLayer = (key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }));

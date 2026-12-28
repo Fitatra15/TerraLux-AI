@@ -145,12 +145,16 @@ export default function UniverseScene({ showControls = true, className = '' }) {
         animate();
 
         renderer.__cleanup = () => {
+          if (renderer.__disposed) return;
+          renderer.__disposed = true;
           if (observer) observer.disconnect();
           cancelAnimationFrame(rafId);
           earthSystem.cancelTexture();
           disposeEarthObject(earthSystem.group);
           disposeEarthObject(starfield.group);
           renderer.dispose();
+          const el = renderer.domElement;
+          if (el.parentNode) el.parentNode.removeChild(el);
         };
       })
       .catch(() => setFailed(true));
@@ -158,9 +162,6 @@ export default function UniverseScene({ showControls = true, className = '' }) {
     return () => {
       cleaned = true;
       if (rendererRef.current?.__cleanup) rendererRef.current.__cleanup();
-      if (rendererRef.current?.domElement?.parentNode === mountRef.current) {
-        mountRef.current.removeChild(rendererRef.current.domElement);
-      }
       rendererRef.current = null;
     };
   }, [prefs.lightweight]);

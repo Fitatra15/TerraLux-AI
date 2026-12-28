@@ -190,19 +190,21 @@ export default function CropTwin3DPanel({ parcelId }) {
       observer.observe(mount);
 
       renderer.__cleanup = () => {
+        if (renderer.__disposed) return;
+        renderer.__disposed = true;
         observer.disconnect();
         cancelAnimationFrame(animRef.current);
         disposeScene(renderer, scene);
+        const el = renderer.domElement;
+        if (el.parentNode) el.parentNode.removeChild(el);
       };
     }).catch(() => setFailed(true));
 
     return () => {
       cleaned = true;
       if (rendererRef.current?.__cleanup) rendererRef.current.__cleanup();
-      if (rendererRef.current?.domElement?.parentNode === mountRef.current) {
-        mountRef.current.removeChild(rendererRef.current.domElement);
-      }
       rendererRef.current = null;
+      sceneRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefs.lightweight]);
