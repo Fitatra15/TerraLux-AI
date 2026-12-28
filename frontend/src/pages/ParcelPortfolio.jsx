@@ -140,13 +140,15 @@ export default function ParcelPortfolio() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono tracking-wide">
               <Globe className="w-3.5 h-3.5" />
-              <span>Sovereign Earth Observation & Pedology</span>
+              <span>Observation, climate and soil intelligence</span>
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-serif tracking-tight text-white font-normal">
               Agricultural Asset Portfolio — <span className="italic font-serif font-light text-emerald-300">TerraLux AI</span>
             </h1>
             <p className="text-slate-400 text-sm max-w-2xl font-light">
-              High-resolution spatial parcel management across Luxembourg and Madagascar (Diana). Every registered field is calibrated in real time with SoilGrids v2, NASA POWER, and Tavily live market data.
+              Registered parcels combine ISRIC SoilGrids estimates, NASA POWER climatology, FAO ECOCROP
+              crop rules and, when configured, reference market data. Every result keeps a REAL,
+              ESTIMATED, SIMULATED or UNAVAILABLE provenance label.
             </p>
           </div>
 
@@ -244,8 +246,14 @@ export default function ParcelPortfolio() {
             <div className="col-span-full glass-card rounded-3xl p-10 border border-white/10 text-center space-y-3">
               <p className="text-base font-serif text-white">No parcels available</p>
               <p className="text-xs font-mono text-slate-400">
-                Register your first parcel to start an agronomic analysis.
+                Register your first parcel to start an agronomic analysis, or read the field guides first.
               </p>
+              <Link
+                to="/guides"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-mono text-white transition-all"
+              >
+                <BookOpen className="w-3.5 h-3.5" /> Open field guides
+              </Link>
             </div>
           )}
 
@@ -343,11 +351,11 @@ export default function ParcelPortfolio() {
                         Resilience Score
                       </div>
                       <div className="text-sm font-semibold text-white">
-                        {score >= 80 ? 'Internal band AAA — strong profile' : score >= 70 ? 'Internal band AA — moderate profile' : 'Internal band A — follow-up profile'}
+                        {score >= 80 ? 'High internal score band' : score >= 70 ? 'Moderate internal score band' : 'Developing internal score band'}
                       </div>
                       <div className="text-[11px] text-emerald-400/80 font-mono flex items-center gap-1">
                         <Satellite className="w-3 h-3" />
-                        <span>ISRIC & NASA data referenced</span>
+                        <span>ISRIC / NASA source references (ESTIMATED)</span>
                       </div>
                     </div>
                   </div>
@@ -510,7 +518,7 @@ export default function ParcelPortfolio() {
                   disabled={creating}
                   className="px-6 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black font-semibold text-xs font-mono shadow-glow-mint transition-all"
                 >
-                  {creating ? 'Analyzing Satellite Data...' : 'Confirm & Save Parcel'}
+                  {creating ? 'Saving parcel record…' : 'Confirm & Save Parcel'}
                 </button>
               </div>
             </form>

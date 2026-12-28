@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   BarChart3, Sprout, Award, BookOpen,
-  Settings, Info, Map, X, ShieldCheck, Network
+  Settings, Info, Map, X, ShieldCheck, Network, Activity, Trees
 } from 'lucide-react';
 import Logo from './Logo';
 
@@ -13,8 +13,11 @@ export default function Sidebar({ isOpen, onClose }) {
   const navItems = [
     { to: '/dashboard', label: t('nav.dashboard'), icon: BarChart3 },
     { to: '/', label: t('nav.parcels'), icon: Sprout },
-    { to: '/passport', label: t('nav.passport'), icon: Award },
+    { to: '/map', label: t('nav.map'), icon: Map },
     { to: '/science', label: t('nav.science'), icon: Network },
+    { to: '/reforestation', label: t('nav.reforestation'), icon: Trees },
+    { to: '/events', label: t('nav.events'), icon: Activity },
+    { to: '/passport', label: t('nav.passport'), icon: Award },
     { to: '/guides', label: t('nav.guides'), icon: BookOpen },
     { to: '/settings', label: t('nav.settings'), icon: Settings },
     { to: '/about', label: t('nav.about'), icon: Info },
