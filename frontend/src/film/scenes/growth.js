@@ -81,6 +81,9 @@ export function buildGrowth(THREE, ctx) {
   group.add(yieldCaption);
 
   let activePhase = -1;
+  // Smoothed visual targets so canopy and roots grow progressively between
+  // backend timeline steps instead of jumping on each month transition.
+  const smooth = { canopy: 0.3, root: 0.4 };
   return {
     group,
     bg: 0x122416,
@@ -94,10 +97,13 @@ export function buildGrowth(THREE, ctx) {
       const phase = Math.max(visualPhase, backendPhase);
       if (phase !== activePhase) activePhase = phase;
 
-      const canopyScale = canopyToScale(step.canopy_proxy ?? (visualPhase >= 3 ? 0.6 : 0.2));
-      const rootLen = rootDepthToSceneLength(step.root_depth_cm ?? 10);
+      const canopyTarget = canopyToScale(step.canopy_proxy ?? (visualPhase >= 3 ? 0.6 : 0.2));
+      const rootTarget = 0.35 + rootDepthToSceneLength(step.root_depth_cm ?? 10);
+      const blend = Math.min(1, dt * 3.2);
+      smooth.canopy += (canopyTarget - smooth.canopy) * blend;
+      smooth.root += (rootTarget - smooth.root) * blend;
       const stress = step.water_stress ? 1 : 0;
-      plant.setLife({ phase, canopy: canopyScale, rootLen: 0.35 + rootLen, stress });
+      plant.setLife({ phase, canopy: smooth.canopy, rootLen: smooth.root, stress });
       backdrop.update(performance.now() / 1000, 0.15);
     },
     driftCamera(camera, progress) {

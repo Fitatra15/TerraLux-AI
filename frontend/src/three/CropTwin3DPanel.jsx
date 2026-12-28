@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Play, Pause, Droplets, Wheat, AlertTriangle, FlaskConical, Info } from 'lucide-react';
 import { loadThree, webGLAvailable, disposeScene } from './loadThree';
 import { getMotionPrefs, subscribeMotionPrefs, motionActive } from './motionPrefs';
+import { makeSoilBandCanvas } from '../film/three/textures';
 import { apiClient } from '../api/client';
 
 const STATUS_STYLES = {
@@ -121,21 +122,53 @@ export default function CropTwin3DPanel({ parcelId }) {
       scene.add(layersGroup, rootsGroup, plantGroup, waterGroup);
       sceneRef.current.groups = { layers: layersGroup, roots: rootsGroup, plant: plantGroup, water: waterGroup };
 
-      // Three soil layers (visual boxes; depths from backend model).
+      // Three soil layers (visual boxes; depths from backend model). Procedural
+      // band texture gives aggregates and moisture streaks without fabricating
+      // a measured soil survey; numeric moisture still comes from the backend.
       const layerDefs = [
-        { name: 'Topsoil 0–10 cm', color: 0x8a5a33, y: 0.55 },
-        { name: 'Root zone 10–30 cm', color: 0x6f4527, y: 0.18 },
-        { name: 'Subsoil 30–60 cm', color: 0x55331d, y: -0.19 },
+        { name: 'Topsoil 0–10 cm', base: [138, 90, 52], y: 0.55 },
+        { name: 'Root zone 10–30 cm', base: [111, 70, 40], y: 0.18 },
+        { name: 'Subsoil 30–60 cm', base: [85, 52, 30], y: -0.19 },
       ];
-      layerDefs.forEach((def) => {
+      layerDefs.forEach((def, idx) => {
+        const texture = makeSoilBandCanvas(THREE, { base: def.base, speckle: [60, 42, 24], wet: 0.35 });
         const box = new THREE.Mesh(
           new THREE.BoxGeometry(3.2, 0.32, 2.0),
-          new THREE.MeshStandardMaterial({ color: def.color, transparent: true, opacity: 0.85 }),
+          new THREE.MeshStandardMaterial({ map: texture, transparent: true, opacity: 0.88 }),
         );
         box.position.y = def.y;
         box.userData.layerName = def.name;
         layersGroup.add(box);
       });
+
+      // Persistent botanical model: stem, tilted leaves and grain ear; scaled
+      // from the backend timeline in the sync effect below.
+      const plantDetail = new THREE.Group();
+      const stemGeo = new THREE.CylinderGeometry(0.022, 0.034, 1, 8);
+      stemGeo.translate(0, 0.5, 0);
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x3f7d3a, roughness: 0.85 });
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      plantDetail.add(stem);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x46a758, side: THREE.DoubleSide, roughness: 0.8 });
+      const leafGeo = new THREE.PlaneGeometry(0.18, 0.36);
+      leafGeo.translate(0, 0.18, 0);
+      const leaves = [];
+      for (let i = 0; i < 3; i += 1) {
+        const leaf = new THREE.Mesh(leafGeo, leafMat);
+        leaf.position.y = 0.34 + i * 0.17;
+        leaf.rotation.set(0.55, i * 2.09, 0.28 * (i - 1));
+        plantDetail.add(leaf);
+        leaves.push(leaf);
+      }
+      const ear = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.032, 0.2, 3, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd8b45a, roughness: 0.7 }),
+      );
+      ear.position.y = 1.08;
+      plantDetail.add(ear);
+      plantDetail.position.y = 0.32;
+      plantGroup.add(plantDetail);
+      sceneRef.current.plantDetail = { group: plantDetail, stem, leaves, ear };
 
       let rafId;
       const animate = () => {
@@ -188,7 +221,7 @@ export default function CropTwin3DPanel({ parcelId }) {
       box.material.color.setHSL(0.08 + fill * 0.08, 0.5, 0.22 + fill * 0.18);
     });
 
-    // Roots: branching lines down to root depth
+    // Roots: tapered main lines with lateral branchlets down to root depth.
     groups.roots.clear();
     const rootDepth = (step.root_depth_cm || 10) / 60;
     const mat = new THREE.LineBasicMaterial({ color: 0xd9b382, transparent: true, opacity: 0.85 });
@@ -205,24 +238,32 @@ export default function CropTwin3DPanel({ parcelId }) {
       }
       const geo = new THREE.BufferGeometry().setFromPoints(points);
       groups.roots.add(new THREE.Line(geo, mat));
+      [2, 3].forEach((s, k) => {
+        const t = s / 4;
+        const origin = points[s];
+        const side = angle + (k === 0 ? 0.55 : -0.55);
+        const tip = new THREE.Vector3(
+          origin.x + Math.cos(side) * 0.09,
+          origin.y - rootDepth * 0.12,
+          origin.z + Math.sin(side) * 0.09,
+        );
+        const branchGeo = new THREE.BufferGeometry().setFromPoints([origin, tip]);
+        groups.roots.add(new THREE.Line(branchGeo, mat));
+      });
     }
 
-    // Plant: stem + canopy proxy, stressed health color
-    groups.plant.clear();
-    const stemH = 0.35 + (step.canopy_proxy || 0) * 0.85;
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.035, stemH, 8),
-      new THREE.MeshStandardMaterial({ color: 0x3f7d3a }),
-    );
-    stem.position.y = 0.35 + stemH / 2;
-    groups.plant.add(stem);
-    const healthColor = step.health_flag === 'water_stressed' ? 0xd9a441 : 0x46a758;
-    const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16 + (step.canopy_proxy || 0) * 0.22, 12, 10),
-      new THREE.MeshStandardMaterial({ color: healthColor, transparent: true, opacity: 0.9 }),
-    );
-    canopy.position.y = 0.35 + stemH + 0.1;
-    groups.plant.add(canopy);
+    // Plant: persistent botanical model scaled by the backend canopy proxy;
+    // stressed health changes foliage color. No measured yield geometry here.
+    const detail = sceneRef.current.plantDetail;
+    if (detail) {
+      const canopy = step.canopy_proxy || 0;
+      const stemH = 0.35 + canopy * 0.85;
+      detail.group.scale.set(0.75 + stemH * 0.42, 0.55 + stemH * 0.85, 0.75 + stemH * 0.42);
+      const healthColor = step.health_flag === 'water_stressed' ? 0xd9a441 : 0x46a758;
+      detail.stem.material.color.setHex(healthColor);
+      detail.leaves.forEach((leaf) => leaf.material.color.setHex(healthColor));
+      detail.ear.visible = canopy > 0.55;
+    }
 
     // Water droplets on layers
     groups.water.clear();

@@ -1,4 +1,4 @@
-import { groundPlane, labelSprite, createSkyDome, disposeGroup } from './common';
+import { groundPlane, labelSprite, createSkyDome, disposeGroup, cloudSprite } from './common';
 import {
   yieldToBundleCount, marginToFill, formatEur, formatFxCaption, riskTone,
 } from '../mappings';
@@ -24,12 +24,29 @@ export function buildHarvest(THREE, ctx) {
   const ground = groundPlane(THREE, 42, 0x8a7434, { segmentsX: 36, segmentsZ: 36, dry: 0.8 });
   group.add(ground);
 
-  // Ripe wheat stand being harvested.
+  // Ripe wheat stand being harvested; cut stubble strip behind the header.
   const wheat = createCropField(THREE, 'wheat', { width: 15, depth: 8, cols: 42, rows: 18, maturity: 1, dry: 0.2, seed: 400 });
   wheat.group.position.set(-3.5, 0.05, 0.6);
   group.add(wheat.group);
+  const stubble = createCropField(THREE, 'wheat', { width: 15, depth: 3.2, cols: 36, rows: 6, maturity: 0.12, dry: 0.92, seed: 401 });
+  stubble.group.position.set(-3.5, 0.04, 5.6);
+  group.add(stubble.group);
   const tufts = createGrassTufts(THREE, { count: 140, area: { x: 38, z: 26 }, dry: 0.7, seed: 14 });
   group.add(tufts.group);
+
+  // Grain heap beside the delivery yard (indicative yield visual, not a measurement).
+  const heap = new THREE.Mesh(
+    new THREE.ConeGeometry(1.15, 0.85, 18),
+    new THREE.MeshStandardMaterial({ color: 0xc8a24e, roughness: 0.95 }),
+  );
+  heap.position.set(7.6, 0.42, 4.4);
+  heap.castShadow = true;
+  group.add(heap);
+
+  // Soft dust puff trailing the combine header.
+  const dust = cloudSprite(THREE, 0.14, 1);
+  dust.scale.set(2.6, 1.25, 1);
+  group.add(dust);
 
   // Combine traversing the field.
   const combine = createCombine(THREE);
@@ -108,6 +125,9 @@ export function buildHarvest(THREE, ctx) {
       truck.group.rotation.y = -angle + Math.PI / 2;
       truck.update(dt);
       wheat.update(performance.now() / 1000, 0.28);
+      stubble.update(performance.now() / 1000, 0.12);
+      dust.position.set(combine.group.position.x - 1.5, 0.55, combine.group.position.z + 0.85);
+      dust.material.opacity = 0.1 + Math.sin(angle * 3.1) * 0.045;
     },
     driftCamera(camera, progress) {
       camera.position.y = 7.6 + progress * 1.2;

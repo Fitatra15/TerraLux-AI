@@ -101,7 +101,24 @@ export function createCropField(THREE, kind, opts = {}) {
     });
     stems.instanceMatrix.needsUpdate = true;
     flowers.instanceMatrix.needsUpdate = true;
-    group.add(stems, flowers);
+
+    // Slender lower leaves around each rapeseed stem.
+    const leafGeo = new THREE.PlaneGeometry(0.07, 0.34, 1, 1);
+    leafGeo.translate(0, 0.17, 0);
+    const leaves = new THREE.InstancedMesh(
+      leafGeo,
+      standard(THREE, [84, 126, 58], { side: THREE.DoubleSide, roughness: 0.85 }),
+      count,
+    );
+    positions.forEach((pos, i) => {
+      q.setFromEuler(new THREE.Euler(0.42, pos.rot, 0.28));
+      s.set(1, 0.75, 1);
+      p.set(pos.x, 0.22, pos.z);
+      m.compose(p, q, s);
+      leaves.setMatrixAt(i, m);
+    });
+    leaves.instanceMatrix.needsUpdate = true;
+    group.add(stems, flowers, leaves);
     return { group, update(t, sway = 0) {
       group.rotation.z = Math.sin(t * 1.3) * 0.01 * sway;
     } };
@@ -168,7 +185,31 @@ export function createCropField(THREE, kind, opts = {}) {
   stems.instanceMatrix.needsUpdate = true;
   ears.instanceMatrix.needsUpdate = true;
   kernels.instanceMatrix.needsUpdate = true;
-  group.add(stems, ears, kernels);
+
+  // Narrow blade leaves at the lower stalk, slightly tilted outward, with
+  // subtle per-plant color variation so the stand reads as vegetation rather
+  // than a set of identical sticks.
+  const leafGeo = new THREE.PlaneGeometry(0.055, 0.36, 1, 2);
+  leafGeo.translate(0, 0.18, 0);
+  const leafBase = kind === 'barley' ? [96, 142, 64] : [104, 138, 60];
+  const leafMat = standard(THREE, leafBase, { side: THREE.DoubleSide, roughness: 0.85 });
+  const leaves = new THREE.InstancedMesh(leafGeo, leafMat, count);
+  const leafColor = new THREE.Color();
+  positions.forEach((pos, i) => {
+    const height = pos.h * (0.6 + maturity * 0.55);
+    q.setFromEuler(new THREE.Euler(0.34 + rand() * 0.22, pos.rot + rand() * 0.6, (rand() - 0.5) * 0.55));
+    s.set(1, 0.72 + maturity * 0.45, 1);
+    p.set(pos.x, height * 0.3, pos.z);
+    m.compose(p, q, s);
+    leaves.setMatrixAt(i, m);
+    const shade = 0.82 + rand() * 0.34;
+    leafColor.setRGB(leafBase[0] / 255 * shade, leafBase[1] / 255 * shade, leafBase[2] / 255 * shade);
+    leaves.setColorAt(i, leafColor);
+  });
+  leaves.instanceMatrix.needsUpdate = true;
+  if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+
+  group.add(stems, ears, kernels, leaves);
 
   return {
     group,
