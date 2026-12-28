@@ -25,7 +25,7 @@
   },
   "brand": {
     "tagline": "Global Agricultural Scientific Intelligence",
-    "tier": "Tier 1 Data Architecture",
+    "tier": "Reference scientific data architecture",
     "eu_status": "Provenance-labelled scientific data • advisory, not certification"
   },
   "actions": {
@@ -56,7 +56,7 @@
     "luxembourg": "🇱🇺 Luxembourg",
     "madagascar": "🇲🇬 Madagascar — Diana",
     "resilience_score": "Resilience Index",
-    "certified_data": "NASA & SoilGrids Data",
+    "certified_data": "NASA POWER · ISRIC SoilGrids · FAO ECOCROP (provenance-labelled sources)",
     "grade_aaa": "Internal band AAA — strong profile",
     "grade_aa": "Internal band AA — moderate profile",
     "grade_a": "Internal band A — follow-up profile",

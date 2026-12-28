@@ -59,7 +59,7 @@ export default function ResiliencePassportScreen() {
     try {
       await downloadAuthenticatedFile(`/passport/${targetId}/pdf`, `passport_${String(targetId).slice(0, 8)}.pdf`);
     } catch (e) {
-      alert("Error opening certified PDF.");
+      alert("Error opening the internal PDF.");
     } finally {
       setDownloading(false);
     }
@@ -190,7 +190,7 @@ export default function ResiliencePassportScreen() {
               <div className="px-5 py-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xl flex items-center gap-3">
                 <div className="w-3 h-3 rounded-full bg-emerald-400 shadow-glow-mint animate-pulse" />
                 <div>
-                  <div className="text-[10px] font-mono uppercase text-slate-400">Sovereign Rating</div>
+                  <div className="text-[10px] font-mono uppercase text-slate-400">Internal score class</div>
                   <div className="text-xl font-bold font-serif text-emerald-300">Grade {grade}</div>
                 </div>
               </div>
@@ -214,11 +214,11 @@ export default function ResiliencePassportScreen() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono font-bold tracking-widest text-emerald-400 uppercase">
-                    OFFICIAL RESILIENCE PASSPORT
+                    INTERNAL RESILIENCE ASSESSMENT
                   </span>
                   <span className="text-white/30">•</span>
                   <span className="text-xs font-mono text-slate-400">
-                    Sovereign Trust Registry
+                    Internal evaluation record
                   </span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-serif text-white font-bold tracking-tight">
